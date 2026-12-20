@@ -60,7 +60,7 @@ body{margin:0;background:#000;color:var(--text);font-family:Roboto,system-ui,-ap
    selection/callout on chrome, lyrics stay selectable,
    artwork cannot be dragged or long-press-saved out of a row. */
 button,a,input,label,[role="button"],[role="tab"],#app,main{touch-action:manipulation}
-button,nav,header,.tab-bar,.transport,.action-row,.chips,.card,.row,
+button,nav,header,.tab-bar,.transport,.action-pills,.chips,.card,.row,
 .artist-circle,.tile,.sheet-handle-wrap,.tabs-handle,#bottomNav{
   -webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .lyric-line.plain,input,textarea{-webkit-user-select:text;user-select:text}
@@ -184,6 +184,33 @@ header{height:calc(48px + var(--sat));display:flex;align-items:center;gap:8px;
 .more-btn{flex:none;position:relative;height:36px;padding:0 16px;border:1px solid rgba(255,255,255,.35);border-radius:1000px;font-weight:500}
 .more-btn::after{content:"";position:absolute;inset:-6px 0}
 .more-btn:hover{background:rgba(255,255,255,.1)}
+/* Speed dial: 3 pages x 3x3 tiles, snap paging, title overlay, dots */
+.speed-dial{margin:2px -16px 0}
+.dial-pages{display:flex;overflow-x:auto;padding:2px 0 4px;
+  scroll-snap-type:x mandatory;
+  scrollbar-width:none;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
+.dial-pages::-webkit-scrollbar{display:none}
+.dial-page{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;
+  flex:0 0 100%;padding:0 16px;scroll-snap-align:start;align-content:start}
+@media(min-width:600px){.dial-page{padding:0 32px}.speed-dial{margin-inline:-32px}}
+@media(min-width:840px){.speed-dial{max-width:552px}} /* left column only */
+.dial-tile{position:relative;aspect-ratio:115/118;border-radius:12px;overflow:hidden;
+  background:linear-gradient(135deg,hsl(var(--h1,262) 45% 32%),hsl(var(--h2,190) 45% 18%));
+  padding:0;text-align:left}
+.dial-tile img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.dial-tile .dial-letter{position:absolute;inset:0;display:grid;place-items:center;
+  font-size:34px;font-weight:700;color:rgba(255,255,255,.85)}
+.dial-tile::after{content:"";position:absolute;left:0;right:0;bottom:0;height:46%;
+  background:linear-gradient(transparent,rgba(0,0,0,.62));pointer-events:none}
+.dial-title{position:absolute;left:8px;right:8px;bottom:7px;z-index:1;color:#fff;
+  font-size:14.5px;font-weight:600;line-height:1.25;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 8px rgba(0,0,0,.5)}
+.dial-tile.playing{outline:2px solid #fff;outline-offset:-2px}
+.dial-dots{display:flex;justify-content:center;margin:2px 0 2px;min-height:24px}
+.dial-dot{width:24px;height:24px;display:grid;place-items:center;background:none;padding:0}
+.dial-dot::before{content:"";width:6px;height:6px;border-radius:50%;
+  background:rgba(255,255,255,.3);transition:background .2s,transform .2s}
+.dial-dot.on::before{background:#fff;transform:scale(1.2)}
 .shelf{display:grid;grid-auto-flow:column;grid-auto-columns:156px;grid-template-rows:auto auto auto;
   align-items:start;gap:0 12px;overflow-x:auto;padding:2px 16px 4px;margin:0 -16px;scrollbar-width:none;
   scroll-snap-type:x proximity;scroll-padding-inline:16px}
@@ -472,16 +499,42 @@ body.player-moving #bottomNav,body.player-open #bottomNav{pointer-events:none}
    opacity 300ms. Fallback is pure black, never a default hue. */
 #playerSheet{transition:--tint-top .3s ease,--tint-mid .3s ease,--tint-deep .3s ease,
   --tint-row .3s ease,--tint-row-hover .3s ease,--tint-playing .3s ease,--tint-lyrics .3s ease}
+/* Carousel swipe drives tint proportionally from JS: no CSS transition
+   chasing the finger (or lagging the spring-back). */
+#playerSheet.swipe-tinting,#playerSheet.swipe-tinting .sheet-tint{transition:none}
 .sheet-tint{position:absolute;inset:0;pointer-events:none;opacity:0;will-change:opacity;
   transition:opacity .3s ease;
-  background:linear-gradient(180deg,var(--tint-top) 0%,var(--tint-mid) 38%,#000 70%)}
+  background:linear-gradient(180deg,var(--tint-top) 0%,var(--tint-mid) 38%,var(--tint-deep) 72%,#000 100%)}
 .sheet-tint.on{opacity:1}
 /* 50:50: the single artwork layer itself morphs (scale/translate only);
    backdrop is the precomputed tint above -- no duplicate artwork image
    behind it to ghost/offset during the drag. */
 #miniLayer{position:absolute;top:0;left:0;right:0;height:68px;z-index:6;display:flex;align-items:center;
-  padding:0 12px 0 76px;transform:translateX(var(--swipe));will-change:transform,opacity;
+  padding:0 12px 0 76px;will-change:opacity;
   cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
+/* Carousel swipe (mini + compact): artwork (#artWrap), title and artist
+   translate by the same --swipe as one unit; the play button stays pinned
+   and the incoming track (.swipe-preview) slides in one row-width behind
+   it. Compact text previously had no --swipe at all, so only the artwork
+   moved there. */
+#miniText,#compactText{transform:translateX(var(--swipe));will-change:transform}
+.swipe-preview{position:absolute;top:0;left:0;right:0;z-index:5;display:flex;align-items:center;
+  padding:0 12px 0 76px;pointer-events:none;visibility:hidden;will-change:transform;
+  transform:translateX(calc(var(--swipe-off,0px) + var(--swipe)))}
+.swipe-preview.on{visibility:visible}
+#miniPreview{height:68px;opacity:var(--o-mini)}
+#compactPreview{height:72px;padding-right:4px;opacity:var(--o-compact);
+  transform:translate(calc(var(--swipe-off,0px) + var(--swipe)),var(--compact-y))}
+.swipe-preview .preview-art{position:absolute;left:16px;top:10px;width:48px;height:48px;flex:none}
+#compactPreview .preview-art{top:12px}
+/* Full-player page: same identity unit at full/half geometry (measured
+   from the live artwork + info rects when the peek starts). */
+#fullPreview{height:100%;padding:0}
+#fullPreview .preview-art{left:0;top:0;width:0;height:0;border-radius:12px;
+  box-shadow:0 20px 54px rgba(0,0,0,.55)}
+#fullPreview .full-preview-text{position:absolute;min-width:0}
+#fullPreview .player-title,#fullPreview .player-artist{display:block;
+  text-shadow:0 1px 14px rgba(0,0,0,.45)}
 #miniLayer:active{cursor:grabbing}
 .mini-text{flex:1;min-width:0;text-align:left;min-height:48px;display:flex;flex-direction:column;justify-content:center}
 .mini-title{font-size:14px;font-weight:500;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -498,13 +551,12 @@ body.player-moving #bottomNav,body.player-open #bottomNav{pointer-events:none}
   padding-top:env(safe-area-inset-top,0px)}
 .player-topbar{height:48px;flex:none;display:flex;align-items:center;padding:0 4px;position:relative;z-index:7;
   opacity:var(--o-top);transform:translateY(calc((1 - var(--o-top)) * -8px))}
-.container-label{flex:1;min-width:0;text-align:center;font-size:12px;color:rgba(255,255,255,.67);
-  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:4px 32px 8px;
-  opacity:var(--o-label,1)}
+.topbar-center{flex:1;min-width:0;display:grid;place-items:center}
 .player-main{flex:1;min-height:0;display:flex;flex-direction:column}
 .player-left{display:flex;flex-direction:column;flex:none;position:relative;z-index:3}
-/* Song/Video toggle (YTM): shown only for a confident video match */
-.song-video-toggle{display:flex;align-self:center;gap:2px;margin:2px auto 10px;padding:3px;
+/* Song/Video toggle (YTM): lives in the top bar centre (no queue-source
+   label there); shown only for a confident video match */
+.song-video-toggle{display:flex;gap:2px;margin:0;padding:3px;
   background:rgba(255,255,255,.12);border-radius:1000px;opacity:var(--o-toggle)}
 .song-video-toggle button{height:32px;min-height:32px;padding:0 18px;border-radius:1000px;
   font-size:14px;font-weight:500;color:rgba(255,255,255,.75);position:relative}
@@ -512,7 +564,8 @@ body.player-moving #bottomNav,body.player-open #bottomNav{pointer-events:none}
 .song-video-toggle button.active{background:#fff;color:#000}
 .song-video-toggle[hidden]{display:none}
 #videoWrap{width:min(calc(100% - 32px),560px);margin:8px auto 0;aspect-ratio:16/9;
-  border-radius:12px;overflow:hidden;background:#000;box-shadow:0 20px 54px rgba(0,0,0,.55)}
+  border-radius:12px;overflow:hidden;background:#000;box-shadow:0 20px 54px rgba(0,0,0,.55);
+  transform:translateX(var(--swipe))}
 #videoWrap[hidden]{display:none}
 #videoWrap iframe{width:100%;height:100%;border:0;display:block}
 body.video-mode #artWrap{display:none}
@@ -522,7 +575,7 @@ body.video-mode #artWrap{display:none}
 #playerArt .art-letter{font-size:104px}
 .player-info{display:flex;align-items:center;gap:8px;padding:20px 32px 0;position:relative;z-index:3;
   opacity:var(--o-title);will-change:transform,opacity;
-  transform:translate(var(--info-x,0px),calc(var(--info-y,0px) + (1 - var(--o-title)) * 14px))}
+  transform:translate(calc(var(--info-x,0px) + var(--swipe)),calc(var(--info-y,0px) + (1 - var(--o-title)) * 14px))}
 .player-info-text{flex:1;min-width:0;text-align:left;min-height:48px;display:flex;flex-direction:column;align-items:flex-start}
 .player-info-text>button{max-width:100%;text-align:left;padding:2px 0}
 #playerArtistBtn{padding-bottom:6px}
@@ -530,9 +583,22 @@ body.video-mode #artWrap{display:none}
 .player-title-row .player-title{flex:0 1 auto;min-width:0}
 .title-chevron{width:22px;height:22px;flex:none;color:rgba(255,255,255,.85)}
 .player-info .player-title,.player-info .player-artist{text-shadow:0 1px 14px rgba(0,0,0,.45)}
-#playerLike{opacity:calc(1 - var(--o-expand,0))}
 .player-title{font-size:24px;font-weight:500;line-height:1.33;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .player-artist{font-size:16px;color:rgba(255,255,255,.67);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+/* Title marquee (ytm-marquee-spec): title only, artist ellipsizes.
+   Active only on overflow; 24px gradient mask fades both ends, the
+   chevron sits outside the clip box so text slides under it. */
+.mq-on{text-overflow:clip;-webkit-mask-image:linear-gradient(90deg,transparent,#000 24px,#000 calc(100% - 24px),transparent);
+  mask-image:linear-gradient(90deg,transparent,#000 24px,#000 calc(100% - 24px),transparent)}
+.mq-track{display:inline-flex;white-space:nowrap;will-change:transform}
+.mq-copy{flex:none}
+/* iOS top edge: fixed full-width near-opaque strip (alpha .92, NO
+   backdrop-filter) so Safari/iOS scroll-edge blur has an opaque,
+   tint-synced surface at the top instead of smearing content.
+   Height = safe-area inset (+2px edge in standalone where inset is 0). */
+#topStrip{position:fixed;top:0;left:0;right:0;height:calc(var(--sat) + 2px);
+  z-index:70;pointer-events:none;
+  background:color-mix(in srgb,var(--top-strip,#000) 92%,transparent)}
 .like-btn{color:var(--text2)}
 .like-btn.liked{color:#fff}
 .like-btn.liked .ic{fill:#fff}
@@ -560,12 +626,27 @@ body.video-mode #artWrap{display:none}
 #playBtn{width:76px;height:76px;border-radius:50%;background:#fff;color:#000;display:grid;place-items:center;margin:0 12px;flex:none}
 #playBtn .ic{width:40px;height:40px}
 #playBtn:active{transform:scale(.96)}
-.action-row{display:flex;justify-content:center;gap:2px;padding:0 16px;
-  opacity:var(--o-actions);transform:translateY(calc((1 - var(--o-actions)) * 12px)) scale(calc(.96 + .04 * var(--o-actions)))}
-.action-btn{min-width:54px;flex:1;max-width:72px;height:52px;display:flex;flex-direction:column;align-items:center;justify-content:center;
-  gap:3px;color:var(--text2);font-size:10px;min-height:48px;font-weight:500;border-radius:8px}
-.action-btn:hover{background:rgba(255,255,255,.08);color:#fff}
-.action-btn .ic{width:24px;height:24px}
+/* Action pills (YTM): one horizontally scrolling row under the artist --
+   like|dislike, Lyrics, Save, Share, Download, Mix, Sleep, Queue.
+   Counts only where the API really provides them (none here: JioSaavn
+   has no like/share counts, and there is no comments pill). */
+.action-pills{display:flex;gap:8px;overflow-x:auto;overflow-y:hidden;
+  padding:14px 32px 6px;scrollbar-width:none;scroll-padding-inline:32px;
+  touch-action:pan-x;overscroll-behavior-x:contain;position:relative;z-index:3;
+  opacity:var(--o-actions);
+  transform:translateY(calc(var(--pill-ty,0px) + (1 - var(--o-actions)) * 12px))}
+.action-pills::-webkit-scrollbar{display:none}
+.pill{flex:none;display:inline-flex;align-items:center;gap:8px;height:40px;
+  padding:0 16px;border-radius:1000px;background:rgba(255,255,255,.12);
+  color:#fff;font-size:14px;font-weight:500;touch-action:pan-x;white-space:nowrap}
+.pill:active{background:rgba(255,255,255,.22)}
+.pill .ic{width:22px;height:22px;flex:none}
+.pill-like{display:inline-flex;align-items:stretch;padding:0;overflow:hidden}
+.pill-like button{display:inline-flex;align-items:center;gap:8px;padding:0 16px;
+  color:rgba(255,255,255,.75);touch-action:pan-x}
+.pill-like button .ic{width:22px;height:22px}
+.pill-like button[aria-pressed="true"]{color:#fff;background:rgba(255,255,255,.14)}
+.pill-like .pill-sep{width:1px;background:rgba(255,255,255,.25);margin:9px 0}
 .player-tabs{position:absolute;left:0;right:0;bottom:0;height:var(--tabs-h);z-index:4;
   display:flex;flex-direction:column;margin-top:0;border-radius:16px 16px 0 0;
   border-top:1px solid var(--divider2);box-shadow:0 -12px 32px rgba(0,0,0,.5);
@@ -573,6 +654,12 @@ body.video-mode #artWrap{display:none}
   opacity:var(--o-tabs);will-change:transform,opacity;
   transform:translateY(calc((1 - var(--q)) * var(--tabs-travel) + (1 - var(--o-tabs)) * 24px + var(--rubber-y,0px)))}
 .tabs-handle{flex:none;width:100%;height:16px;min-height:16px;display:grid;place-items:center;cursor:grab;touch-action:none;position:relative}
+/* Inner-sheet stop 1 (peek): handle + source only -- no tabs, no buttons.
+   Tab bar + panel fade in as the sheet rises toward half. */
+.peek-source{position:absolute;top:22px;left:24px;right:24px;z-index:2;text-align:center;
+  font-size:15px;font-weight:500;color:rgba(255,255,255,.85);white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis;pointer-events:none;opacity:var(--o-peek-src,1)}
+.tab-bar,.tab-panel{opacity:var(--o-pane-chrome,1)}
 /* 16px visual handle, ~40px grab target */
 .tabs-handle::after{content:"";position:absolute;inset:-12px 0}
 .tab-bar,.tab-btn{touch-action:none;cursor:grab}
@@ -1014,7 +1101,7 @@ body.player-open #toast{bottom:calc(28px + var(--bottom-pad))}
   #artWrap{width:min(calc(100% - 64px),320px,30dvh)}
   .player-info{padding-top:14px}
   .player-title{font-size:20px}.player-artist{font-size:15px}
-  .action-row{display:none}
+  .action-pills{padding-top:8px}
 }
 #updateBar{position:fixed;left:50%;transform:translate(-50%,16px);z-index:95;
   bottom:calc(68px + 56px + var(--bottom-pad) + 14px);width:min(92vw,400px);
@@ -1060,14 +1147,19 @@ body.player-open #toast{bottom:calc(28px + var(--bottom-pad))}
   #view-search,#view-library,#view-playlist,#view-artist{max-width:880px}
   #playerSheet{width:min(100vw,1240px);transform:translate(-50%,calc(100% - 68px))}
   #miniLayer{padding-left:88px;padding-right:16px}
+  #miniPreview{padding-left:88px;padding-right:16px}
+  #miniPreview .preview-art{left:24px}
   .player-main{display:grid;grid-template-columns:1fr 1fr;min-height:0}
   .player-left{justify-content:center;padding:12px 24px 32px;min-height:0}
   #artWrap{width:min(420px,40dvh,80%)}
   .player-info{padding:24px 8px 0;width:min(460px,100%);margin:0 auto}
-  .seek-wrap,.transport,.action-row{width:min(460px,100%);margin-inline:auto}
+  .seek-wrap,.transport{width:min(460px,100%);margin-inline:auto}
+  .action-pills{width:min(460px,100%);margin-inline:auto;padding-inline:8px;scroll-padding-inline:8px}
   .player-tabs{position:static;height:auto;transform:none;border-radius:0;border-top:0;
     box-shadow:none;background:none;margin-top:0;border-left:1px solid var(--divider);min-height:0}
   .tabs-handle{display:none}
+  .peek-source{display:none}
+  .tab-bar,.tab-panel{opacity:1}
   .tab-panel{padding:14px 24px calc(24px + var(--bottom-pad));touch-action:pan-y}
   #optionsSheet{width:min(92vw,440px);bottom:24px;border-radius:12px}
   #createSheet{width:min(92vw,480px);bottom:24px;border-radius:12px}
@@ -1083,6 +1175,7 @@ body.player-open #toast{bottom:calc(28px + var(--bottom-pad))}
 </style>
 </head>
 <body>
+<div id="topStrip" aria-hidden="true"></div>
 <div id="app">
 
   <main id="mainScroll">
@@ -1129,9 +1222,10 @@ body.player-open #toast{bottom:calc(28px + var(--bottom-pad))}
     <section class="view" id="view-home">
       <div class="chips" id="moodChips" role="tablist" aria-label="Mood filter"></div>
       <div class="section" id="listenSection" style="margin-top:4px">
-        <div class="section-head"><div><div class="kicker" id="greetingKicker">Good evening</div><h2>Listen again</h2></div>
-          <button class="more-btn" data-play-shelf="listen">Play all</button></div>
-        <div class="shelf" id="listenShelf"></div>
+        <div class="speed-dial" id="speedDial">
+          <div class="dial-pages" id="dialPages" role="region" aria-label="Speed dial"></div>
+          <div class="dial-dots" id="dialDots"></div>
+        </div>
       </div>
       <div class="section">
         <div class="section-head"><div><div class="kicker" id="quickKicker">Top chart · JioSaavn</div><h2 id="quickTitle">Quick picks</h2></div>
@@ -1250,17 +1344,18 @@ body.player-open #toast{bottom:calc(28px + var(--bottom-pad))}
     <div class="player-topbar full-only">
       <button class="icon-btn" id="collapseBtn" aria-label="Collapse player">
         <svg class="ic" viewBox="0 -960 960 960" aria-hidden="true"><path d="M480-356q-6 0-11-2t-10-7L261-563q-9-9-8.5-21.5T262-606q9-9 21.5-9t21.5 9l175 176 176-176q9-9 21-8.5t21 9.5q9 9 9 21.5t-9 21.5L501-365q-5 5-10 7t-11 2Z"/></svg></button>
-      <div class="container-label" id="containerLabel" aria-hidden="true"></div>
+      <div class="topbar-center">
+        <div class="song-video-toggle full-only" role="tablist" aria-label="Song or video" hidden>
+          <button id="modeSong" role="tab" aria-selected="true" class="active">Song</button>
+          <button id="modeVideo" role="tab" aria-selected="false">Video</button>
+        </div>
+      </div>
       <button class="icon-btn" id="playerDots" aria-label="Song options">
         <svg class="ic" viewBox="0 -960 960 960" aria-hidden="true"><path d="M479.858-160Q460-160 446-174.142q-14-14.141-14-34Q432-228 446.142-242q14.141-14 34-14Q500-256 514-241.858q14 14.141 14 34Q528-188 513.858-174q-14.141 14-34 14Zm0-272Q460-432 446-446.142q-14-14.141-14-34Q432-500 446.142-514q14.141-14 34-14Q500-528 514-513.858q14 14.141 14 34Q528-460 513.858-446q-14.141 14-34 14Zm0-272Q460-704 446-718.142q-14-14.141-14-34Q432-772 446.142-786q14.141-14 34-14Q500-800 514-785.858q14 14.141 14 34Q528-732 513.858-718q-14.141 14-34 14Z"/></svg></button>
     </div>
 
     <div class="player-main">
       <div class="player-left">
-        <div class="song-video-toggle full-only" role="tablist" aria-label="Song or video" hidden>
-          <button id="modeSong" role="tab" aria-selected="true" class="active">Song</button>
-          <button id="modeVideo" role="tab" aria-selected="false">Video</button>
-        </div>
         <div id="videoWrap" hidden></div>
         <div id="artWrap" role="button" aria-label="Expand player" aria-expanded="false" tabindex="0">
           <div class="art" id="playerArt"><img id="playerArtImg" alt="" hidden decoding="async"><span class="art-letter" id="playerArtLetter">M</span></div>
@@ -1274,8 +1369,29 @@ body.player-open #toast{bottom:calc(28px + var(--bottom-pad))}
               <span class="player-artist" id="playerArtist" style="display:block"></span>
             </button>
           </div>
-          <button class="icon-btn like-btn" id="playerLike" aria-label="Like song" aria-pressed="false">
-            <svg class="ic" viewBox="0 -960 960 960" aria-hidden="true"><path d="M480-140q-10.699 0-21.78-3.869-11.082-3.869-19.488-12.381L386-205Q262-320 171-424.5T80-643q0-90.155 60.5-150.577Q201-854 290-854q51 0 101 24.5t89 80.5q44-56 91-80.5t99-24.5q89 0 149.5 60.423Q880-733.155 880-643q0 114-91 218.5T574-205l-53 49q-8.25 8.381-19.125 12.19Q491-140 480-140Zm-26-543q-27-49-71-80t-93-31q-66 0-108 42.5t-42 108.929q0 57.571 38.881 121.225 38.882 63.654 93 123.5Q326-338 384-286.5q58 51.5 96 86.5 38-34 96-86t112-112.5q54-60.5 93-124.192Q820-586.385 820-643q0-66-42.5-108.5T670-794q-50 0-93.5 30.5T504-683q-5 8-11 11.5t-14 3.5q-8 0-14.5-3.5T454-683Zm26 186Z"/></svg></button>
+        </div>
+        <div class="action-pills full-only" aria-label="Song actions">
+          <span class="pill pill-like">
+            <button id="pillLike" aria-label="Like song" aria-pressed="false">
+              <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M1 21h4V9H1v12zm22-11c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.96 7 8.45 7 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-2z"/></svg></button>
+            <span class="pill-sep" aria-hidden="true"></span>
+            <button id="pillDislike" aria-label="Dislike song" aria-pressed="false">
+              <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path transform="rotate(180 12 12)" d="M1 21h4V9H1v12zm22-11c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.96 7 8.45 7 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-2z"/></svg></button>
+          </span>
+          <button class="pill" id="actionLyrics">
+            <svg class="ic" viewBox="0 -960 960 960" aria-hidden="true"><path d="M140-300v-520 520ZM80-80v-740q0-24.75 17.625-42.375T140-880h480q24.75 0 42.375 17.625T680-820v59q-17 9-32.357 21T620-713v-107H140v520h480v-187q12.286 15 27.643 27Q663-448 680-439v139q0 24.75-17.625 42.375T620-240H240L80-80Zm160-330h160v-60H240v60Zm519.882-80Q714-490 682-522.118q-32-32.117-32-78Q650-646 682.061-678q32.061-32 77.863-32 10.076 0 22.576 3t27.5 8v-221h150v60h-90v260q0 45.833-32.118 77.917-32.117 32.083-78 32.083ZM240-530h280v-60H240v60Zm0-120h280v-60H240v60Z"/></svg><span>Lyrics</span></button>
+          <button class="pill" id="actionSave">
+            <svg class="ic" viewBox="0 -960 960 960" aria-hidden="true"><path d="M160-240q-12.75 0-21.375-8.675T130-270q0-12.825 8.625-21.325T160-300h280q12.75 0 21.375 8.675T470-270q0 12.825-8.625 21.325T440-240H160Zm0-200q-12.75 0-21.375-8.675T130-470q0-12.825 8.625-21.325T160-500h440q12.75 0 21.375 8.675T630-470q0 12.825-8.625 21.325T600-440H160Zm0-200q-12.75 0-21.375-8.675T130-670q0-12.825 8.625-21.325T160-700h440q12.75 0 21.375 8.675T630-670q0 12.825-8.625 21.325T600-640H160Zm570 330v90h90q12.75 0 21.375 8.675T850-190q0 12.825-8.625 21.325T820-160h-90v90q0 12.75-8.675 21.375T700-40q-12.825 0-21.325-8.625T670-70v-90h-90q-12.75 0-21.375-8.675T550-190q0-12.825 8.625-21.325T580-220h90v-90q0-12.75 8.675-21.375T700-340q12.825 0 21.325 8.625T730-310Z"/></svg><span>Save</span></button>
+          <button class="pill" id="actionShare">
+            <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 9V5l7 7-7 7v-4.1c-5 0-8.5 1.6-11 5.1 1-7 4-12 11-13z"/></svg><span>Share</span></button>
+          <button class="pill" id="actionDownload" aria-pressed="false">
+            <svg class="ic" viewBox="0 -960 960 960" aria-hidden="true"><path d="M479.867-325Q474-325 469-327q-5-2-10-7L308-485q-9-9.273-8.5-21.636Q300-519 308.609-528q9.391-9 21.891-9 12.5 0 21.5 9l98 99v-341q0-12.75 8.675-21.375 8.676-8.625 21.5-8.625 12.825 0 21.325 8.625T510-770v341l99-99q8.8-9 20.9-8.5 12.1.5 21.491 9.5Q660-518 660-505.5t-9 21.5L501-334q-5 5-10.133 7-5.134 2-11 2ZM220-160q-24 0-42-18t-18-42v-113q0-12.75 8.675-21.375 8.676-8.625 21.5-8.625 12.825 0 21.325 8.625T220-333v113h520v-113q0-12.75 8.675-21.375 8.676-8.625 21.5-8.625 12.825 0 21.325 8.625T800-333v113q0 24-18 42t-42 18H220Z"/></svg><span id="downloadLabel">Download</span></button>
+          <button class="pill" id="actionMix">
+            <svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round"><path d="M10 9.4v5.2L14.6 12Z" fill="currentColor" stroke="none"/><path d="M7.6 6.9a7.2 7.2 0 0 0 0 10.2M16.4 6.9a7.2 7.2 0 0 1 0 10.2M4.9 4.2a11 11 0 0 0 0 15.6M19.1 4.2a11 11 0 0 1 0 15.6"/></svg><span>Mix</span></button>
+          <button class="pill" id="actionSleep" aria-label="Sleep timer">
+            <svg class="ic" viewBox="0 -960 960 960" aria-hidden="true"><path d="M524-40q-84 0-157.5-32t-128-86.5Q184-213 152-286.5T120-444q0-132 77.5-238T401-828q17-5 31 5t12 27q-7 88 23.5 169.5T561-482q63 63 145 94t170 24q17-2 26.5 13t4.5 32q-40 125-145.5 202T524-40Zm0-60q100 0 182-57t132-145q-90-8-173-41.5T518.5-440Q455-503 422-585.5T381-757q-88 48-144.5 130.5T180-444q0 143.333 100.333 243.667Q380.667-100 524-100Zm-6-340Z"/></svg><span id="sleepLabel">Sleep</span></button>
+          <button class="pill" id="actionQueue">
+            <svg class="ic" viewBox="0 -960 960 960" aria-hidden="true"><path d="M642.941-160Q595-160 561.5-193.559t-33.5-81.5Q528-323 560.667-356.5 593.333-390 640-390q15.968 0 30.484 3Q685-384 698-377v-308q0-14.875 10.35-24.938Q718.7-720 734-720h111q14.875 0 24.938 10.289Q880-699.421 880-684.211 880-669 869.938-659 859.875-649 845-649h-87v375q0 47.5-33.559 80.75t-81.5 33.25ZM150-320q-12.75 0-21.375-8.675-8.625-8.676-8.625-21.5 0-12.825 8.625-21.325T150-380h246q12.75 0 21.375 8.675 8.625 8.676 8.625 21.5 0 12.825-8.625 21.325T396-320H150Zm0-170q-12.75 0-21.375-8.675-8.625-8.676-8.625-21.5 0-12.825 8.625-21.325T150-550h413q12.75 0 21.375 8.675 8.625 8.676 8.625 21.5 0 12.825-8.625 21.325T563-490H150Zm0-170q-12.75 0-21.375-8.675-8.625-8.676-8.625-21.5 0-12.825 8.625-21.325T150-720h413q12.75 0 21.375 8.675 8.625 8.676 8.625 21.5 0 12.825-8.625 21.325T563-660H150Z"/></svg><span>Queue</span></button>
         </div>
         <div class="seek-wrap full-only">
           <div class="seek-hit" id="seekHit" role="slider" aria-label="Seek" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0">
@@ -1295,22 +1411,11 @@ body.player-open #toast{bottom:calc(28px + var(--bottom-pad))}
           <button class="icon-btn side-btn" id="repeatBtn" aria-label="Repeat" aria-pressed="false">
             <svg class="ic" viewBox="0 -960 960 960" aria-hidden="true"><path d="m236-210 65 65q9 9 8.5 21t-8.75 21.12q-9 9.12-21.375 9.5Q267-93 258-102L141-219q-5-5-7-10.133-2-5.134-2-11Q132-246 134-251q2-5 7-10l117-117q9.067-9 21.533-8.5Q292-386 301-377q8.25 9 8.625 21T301-335l-65 65h464v-130q0-12.75 8.675-21.375 8.676-8.625 21.5-8.625 12.825 0 21.325 8.625T760-400v130q0 24.75-17.625 42.375T700-210H236Zm488-480H260v130q0 12.75-8.675 21.375-8.676 8.625-21.5 8.625-12.825 0-21.325-8.625T200-560v-130q0-24.75 17.625-42.375T260-750h464l-65-65q-9-9-8.5-21t8.75-21.12q9-9.12 21.375-9.5Q693-867 702-858l117 117q5 5 7 10.133 2 5.134 2 11Q828-714 826-709q-2 5-7 10L702-582q-9.067 9-21.533 8.5Q668-574 659-583q-8.25-9-8.625-21T659-625l65-65Z"/></svg></button>
         </div>
-        <div class="action-row full-only">
-          <button class="action-btn" id="actionLyrics">
-            <svg class="ic" viewBox="0 -960 960 960" aria-hidden="true"><path d="M140-300v-520 520ZM80-80v-740q0-24.75 17.625-42.375T140-880h480q24.75 0 42.375 17.625T680-820v59q-17 9-32.357 21T620-713v-107H140v520h480v-187q12.286 15 27.643 27Q663-448 680-439v139q0 24.75-17.625 42.375T620-240H240L80-80Zm160-330h160v-60H240v60Zm519.882-80Q714-490 682-522.118q-32-32.117-32-78Q650-646 682.061-678q32.061-32 77.863-32 10.076 0 22.576 3t27.5 8v-221h150v60h-90v260q0 45.833-32.118 77.917-32.117 32.083-78 32.083ZM240-530h280v-60H240v60Zm0-120h280v-60H240v60Z"/></svg><span>Lyrics</span></button>
-          <button class="action-btn" id="actionSave">
-            <svg class="ic" viewBox="0 -960 960 960" aria-hidden="true"><path d="M450-450H230q-12.75 0-21.375-8.675-8.625-8.676-8.625-21.5 0-12.825 8.625-21.325T230-510h220v-220q0-12.75 8.675-21.375 8.676-8.625 21.5-8.625 12.825 0 21.325 8.625T510-730v220h220q12.75 0 21.375 8.675 8.625 8.676 8.625 21.5 0 12.825-8.625 21.325T730-450H510v220q0 12.75-8.675 21.375-8.676 8.625-21.5 8.625-12.825 0-21.325-8.625T450-230v-220Z"/></svg><span>Save</span></button>
-          <button class="action-btn" id="actionShare">
-            <svg class="ic" viewBox="0 -960 960 960" aria-hidden="true"><path d="M727-80q-47.5 0-80.75-33.346Q613-146.693 613-194.331q0-6.669 1.5-16.312T619-228L316-404q-15 17-37 27.5T234-366q-47.5 0-80.75-33.25T120-480q0-47.5 33.25-80.75T234-594q23 0 44 9t38 26l303-174q-3-7.071-4.5-15.911Q613-757.75 613-766q0-47.5 33.25-80.75T727-880q47.5 0 80.75 33.25T841-766q0 47.5-33.25 80.75T727-652q-23.354 0-44.677-7.5T646-684L343-516q2 8 3.5 18.5t1.5 17.741q0 7.242-1.5 15Q345-457 343-449l303 172q15-14 35-22.5t46-8.5q47.5 0 80.75 33.25T841-194q0 47.5-33.25 80.75T727-80Zm.035-632Q750-712 765.5-727.535q15.5-15.535 15.5-38.5T765.465-804.5q-15.535-15.5-38.5-15.5T688.5-804.465q-15.5 15.535-15.5 38.5t15.535 38.465q15.535 15.5 38.5 15.5Zm-493 286Q257-426 272.5-441.535q15.5-15.535 15.5-38.5T272.465-518.5q-15.535-15.5-38.5-15.5T195.5-518.465q-15.5 15.535-15.5 38.5t15.535 38.465q15.535 15.5 38.5 15.5Zm493 286Q750-140 765.5-155.535q15.5-15.535 15.5-38.5T765.465-232.5q-15.535-15.5-38.5-15.5T688.5-232.465q-15.5 15.535-15.5 38.5t15.535 38.465q15.535 15.5 38.5 15.5ZM727-766ZM234-480Zm493 286Z"/></svg><span>Share</span></button>
-          <button class="action-btn" id="actionSleep" aria-label="Sleep timer">
-            <svg class="ic" viewBox="0 -960 960 960" aria-hidden="true"><path d="M524-40q-84 0-157.5-32t-128-86.5Q184-213 152-286.5T120-444q0-132 77.5-238T401-828q17-5 31 5t12 27q-7 88 23.5 169.5T561-482q63 63 145 94t170 24q17-2 26.5 13t4.5 32q-40 125-145.5 202T524-40Zm0-60q100 0 182-57t132-145q-90-8-173-41.5T518.5-440Q455-503 422-585.5T381-757q-88 48-144.5 130.5T180-444q0 143.333 100.333 243.667Q380.667-100 524-100Zm-6-340Z"/></svg><span id="sleepLabel">Sleep</span></button>
-          <button class="action-btn" id="actionQueue">
-            <svg class="ic" viewBox="0 -960 960 960" aria-hidden="true"><path d="M642.941-160Q595-160 561.5-193.559t-33.5-81.5Q528-323 560.667-356.5 593.333-390 640-390q15.968 0 30.484 3Q685-384 698-377v-308q0-14.875 10.35-24.938Q718.7-720 734-720h111q14.875 0 24.938 10.289Q880-699.421 880-684.211 880-669 869.938-659 859.875-649 845-649h-87v375q0 47.5-33.559 80.75t-81.5 33.25ZM150-320q-12.75 0-21.375-8.675-8.625-8.676-8.625-21.5 0-12.825 8.625-21.325T150-380h246q12.75 0 21.375 8.675 8.625 8.676 8.625 21.5 0 12.825-8.625 21.325T396-320H150Zm0-170q-12.75 0-21.375-8.675-8.625-8.676-8.625-21.5 0-12.825 8.625-21.325T150-550h413q12.75 0 21.375 8.675 8.625 8.676 8.625 21.5 0 12.825-8.625 21.325T563-490H150Zm0-170q-12.75 0-21.375-8.675-8.625-8.676-8.625-21.5 0-12.825 8.625-21.325T150-720h413q12.75 0 21.375 8.675 8.625 8.676 8.625 21.5 0 12.825-8.625 21.325T563-660H150Z"/></svg><span>Queue</span></button>
-        </div>
       </div>
 
       <div class="player-tabs full-only">
         <button class="tabs-handle" id="tabsHandle" aria-label="Expand queue and lyrics" aria-expanded="false"><span></span></button>
+        <div class="peek-source" id="peekSource" aria-hidden="true"></div>
         <div class="tab-bar" role="tablist" aria-label="Up next, lyrics and related">
           <button class="tab-btn active" data-tab="queue" role="tab" aria-selected="true">Up next</button>
           <button class="tab-btn" data-tab="lyrics" role="tab" aria-selected="false">Lyrics</button>
@@ -1337,6 +1442,21 @@ body.player-open #toast{bottom:calc(28px + var(--bottom-pad))}
     </button>
     <button class="icon-btn" id="miniPlay" aria-label="Play">
       <svg class="ic" viewBox="0 -960 960 960" aria-hidden="true"><path d="M320-258v-450q0-14 9-22t21-8q4 0 8 1t8 3l354 226q7 5 10.5 11t3.5 14q0 8-3.5 14T720-458L366-232q-4 2-8 3t-8 1q-12 0-21-8t-9-22Z"/></svg></button>
+  </div>
+
+  <!-- carousel preview: incoming next/prev track, artwork+title+artist,
+       sliding in lockstep with the current unit during a mini/compact swipe -->
+  <div class="swipe-preview" id="compactPreview" aria-hidden="true">
+    <div class="art preview-art small-letter"><img alt="" hidden decoding="async"><span class="art-letter"></span></div>
+    <div class="mini-text"><span class="mini-title"></span><span class="mini-artist"></span></div>
+  </div>
+  <div class="swipe-preview" id="miniPreview" aria-hidden="true">
+    <div class="art preview-art small-letter"><img alt="" hidden decoding="async"><span class="art-letter"></span></div>
+    <div class="mini-text"><span class="mini-title"></span><span class="mini-artist"></span></div>
+  </div>
+  <div class="swipe-preview" id="fullPreview" aria-hidden="true">
+    <div class="art preview-art"><img alt="" hidden decoding="async"><span class="art-letter"></span></div>
+    <div class="full-preview-text"><span class="player-title"></span><span class="player-artist"></span></div>
   </div>
 </section>
 
@@ -1879,9 +1999,101 @@ function artistCircleEntityHTML(a){
            : '<span class="art" style="--h1:'+hueOf(name)+';--h2:'+((hueOf(name)+50)%360)+'" aria-hidden="true"><span class="art-letter">'+esc(name.charAt(0))+'</span></span>')
     + '<span class="artist-name">'+esc(name)+'</span></button>';
 }
+/* Speed dial tiles: real history first, then liked, then chart/trending
+   songs. Max 27 = 3 pages of 3x3; fewer real tracks = fewer pages,
+   never padded. */
+function speedDialTracks(){
+  var out = [], seen = {};
+  function add(t){ if (t && t.id && !seen[t.id] && out.length < 27){ seen[t.id] = 1; out.push(t); } }
+  state.history.forEach(function(x){ add(REAL[x.id]); });
+  likedTracks().forEach(add);
+  (HOME.quick || []).forEach(add);
+  var d = HOME.launch || {};
+  (d.new_trending || []).filter(function(e){ return e.type === "song"; })
+    .forEach(function(e){ add(registerReal(e)); });
+  return out;
+}
+function paintDialDots(wrap, dots){
+  if (!wrap.clientWidth) return;
+  var idx = Math.round(wrap.scrollLeft / wrap.clientWidth);
+  $$(".dial-dot", dots).forEach(function(dot,i){
+    dot.classList.toggle("on", i === idx);
+  });
+}
+function renderSpeedDial(){
+  var wrap = $("#dialPages"), dots = $("#dialDots");
+  if (!wrap) return 0;
+  var tracks = speedDialTracks();
+  var sig = tracks.map(function(t){ return t.id; }).join(",");
+  if (sig !== HOME.dialSig){
+    HOME.dialSig = sig;
+    var keepPage = wrap.clientWidth ? Math.round(wrap.scrollLeft / wrap.clientWidth) : 0;
+    var pages = [];
+    for (var i = 0; i < tracks.length; i += 9){
+      pages.push('<div class="dial-page" role="group" aria-label="Page '
+        + (pages.length + 1) + ' of ' + Math.ceil(tracks.length / 9) + '">'
+        + tracks.slice(i, i + 9).map(function(t){
+        return '<button class="dial-tile'+(t.id===state.currentId?" playing":"")
+          +'" data-play-track="'+t.id+'" data-queue="listen" data-track-card="'+t.id
+          +'" style="--h1:'+(t.h1||262)+';--h2:'+(t.h2||190)
+          +'" aria-label="'+esc(t.title)+' by '+esc(t.artist)+'">'
+          + (t.img ? '<img src="'+esc(saavnImg(t.img,250))+'" alt="" loading="lazy">'
+                   : '<span class="dial-letter" aria-hidden="true">'+esc(t.title.charAt(0))+'</span>')
+          + '<span class="dial-title">'+esc(t.title)+'</span></button>';
+      }).join("") + '</div>');
+    }
+    wrap.innerHTML = pages.join("");
+    var nPages = pages.length;
+    dots.innerHTML = nPages > 1
+      ? pages.map(function(_,i){ return '<button class="dial-dot" data-dial-page="'+i
+          +'" aria-label="Go to speed dial page '+(i+1)+'"></button>'; }).join("")
+      : "";
+    keepPage = Math.min(keepPage, Math.max(0, nPages - 1));
+    wrap.scrollLeft = keepPage * wrap.clientWidth;
+    paintDialDots(wrap, dots);
+  }
+  if (!wrap.dataset.bound){
+    wrap.dataset.bound = "1";
+    var settleTimer = 0;
+    wrap.addEventListener("scroll", function(){
+      clearTimeout(settleTimer);
+      settleTimer = setTimeout(function(){ paintDialDots(wrap, dots); }, 120);
+    }, {passive:true});
+    wrap.addEventListener("scrollend", function(){ paintDialDots(wrap, dots); });
+    dots.addEventListener("click", function(e){
+      var btn = e.target.closest("[data-dial-page]");
+      if (!btn) return;
+      wrap.scrollTo({left: (+btn.dataset.dialPage) * wrap.clientWidth,
+        behavior: reducedMotion ? "auto" : "smooth"});
+    });
+    /* long-press / right-click: song options (existing sheet) */
+    var lpTimer = 0, lpX = 0, lpY = 0, lpFired = false;
+    wrap.addEventListener("pointerdown", function(e){
+      var tile = e.target.closest(".dial-tile");
+      if (!tile) return;
+      lpFired = false; lpX = e.clientX; lpY = e.clientY;
+      clearTimeout(lpTimer);
+      lpTimer = setTimeout(function(){
+        lpFired = true; openOptions(tile.dataset.playTrack);
+      }, 500);
+    });
+    ["pointermove","pointerup","pointercancel"].forEach(function(t){
+      wrap.addEventListener(t, function(e){
+        if (t === "pointermove" && Math.hypot(e.clientX - lpX, e.clientY - lpY) < 8) return;
+        clearTimeout(lpTimer);
+      }, {passive:true});
+    });
+    wrap.addEventListener("click", function(e){
+      if (lpFired){ lpFired = false; e.preventDefault(); e.stopPropagation(); }
+    }, true);
+    wrap.addEventListener("contextmenu", function(e){
+      var tile = e.target.closest(".dial-tile");
+      if (tile){ e.preventDefault(); openOptions(tile.dataset.playTrack); }
+    });
+  }
+  return tracks.length;
+}
 function renderHome(){
-  var hour = new Date().getHours();
-  $("#greetingKicker").textContent = hour < 12 ? "Good morning" : (hour < 18 ? "Good afternoon" : "Good evening");
   paintMoodChips();
   var filtered = HOME.chip !== "all";
   var cache = filtered ? HOME.chipCache[HOME.chip] : null;
@@ -1892,10 +2104,7 @@ function renderHome(){
   $("#quickKicker").textContent = filtered ? "Curated playlist · JioSaavn" : HOME.quickLabel;
   $("#newKicker").textContent = "Trending now";
   $("#newTitle").textContent = "New releases";
-  var listenIds = state.history.map(function(x){return x.id;})
-    .filter(function(id,i,a){ return a.indexOf(id)===i && REAL[id]; }).slice(0,10);
-  $("#listenSection").hidden = filtered || !listenIds.length;
-  $("#listenShelf").innerHTML = listenIds.map(function(id){ return cardHTML(trackById(id),"listen"); }).join("");
+  $("#listenSection").hidden = filtered || !renderSpeedDial();
   if (filtered){
     if (HOME.chipLoading){
       $("#quickPicks").innerHTML = skelRows(6);
@@ -3748,13 +3957,13 @@ function openArtistOptions(artist, d, songs, paintFollow){
     });
   });
 }
-function startRadio(t){
-  toast("Starting radio…");
+function startRadio(t, asMix){
+  toast(asMix ? "Creating mix…" : "Starting radio…");
   jsStationSuggestions(t.rawId, 20).then(function(songs){
     var ids = songs.map(registerReal).filter(Boolean).map(function(x){ return x.id; });
     ids = [t.id].concat(ids.filter(function(id){ return id !== t.id; }));
-    playQueue(ids, 0, t.title + " radio"); expandPlayer();
-  }).catch(function(){ toast("Couldn't start radio"); });
+    playQueue(ids, 0, t.title + (asMix ? " mix" : " radio")); expandPlayer();
+  }).catch(function(){ toast(asMix ? "Couldn't create mix" : "Couldn't start radio"); });
 }
 
 /* Go to artist / album: real entity pages by id; when a restored track
@@ -4016,7 +4225,7 @@ function toast(msg){
 /* ---------------- player core ---------------- */
 function currentTrack(){ return trackById(state.currentId); }
 function queueForKey(key){
-  if (key === "listen") return {ids: $$("#listenShelf [data-play-track]").map(function(el){return el.dataset.playTrack;}), source:"Listen again"};
+  if (key === "listen") return {ids: $$("#dialPages [data-play-track]").map(function(el){return el.dataset.playTrack;}), source:"Listen again"};
   if (key === "entity") return {ids: $$("[data-queue='entity'][data-play-track]").map(function(el){return el.dataset.playTrack;})
       .filter(function(id,i,a){ return a.indexOf(id)===i; }), source:"JioSaavn"};
   if (key === "quick") return {ids: homeQuickTracks().map(function(t){return t.id;}),
@@ -4102,12 +4311,12 @@ function setTrack(id, autoplay){
   var t = currentTrack();
   state.recent = [id].concat(state.recent.filter(function(r){return r!==id;})).slice(0,8);
   if (autoplay) recordHistory(t);
-  $("#miniTitle").textContent = t.title;
-  $("#compactTitle").textContent = t.title;
-  $("#containerLabel").textContent = state.queueSource || "";
+  setMarqueeTitle($("#miniTitle"), t.title);
+  setMarqueeTitle($("#compactTitle"), t.title);
+  $("#peekSource").textContent = queueSourceLabel() || "Up next";
   $("#miniArtist").textContent = t.artist;
   $("#compactArtist").textContent = t.artist;
-  $("#playerTitle").textContent = t.title;
+  setMarqueeTitle($("#playerTitle"), t.title);
   $("#playerArtist").textContent = t.artist + " · " + t.album;
   var art = $("#playerArt");
   art.style.setProperty("--h1", t.h1); art.style.setProperty("--h2", t.h2);
@@ -4132,19 +4341,24 @@ function setTrack(id, autoplay){
   syncPlayIcons(); syncLikeUI(); updateProgressUI(); renderTabPanel(); syncPlayingUI();
   syncNextButtons(); maybeAutoplayExtend(false);
   updateMediaSession(t);
+  prefetchNeighbours(); /* carousel pages ready before any drag */
 }
-/* Artwork top-colour tint (clean-room spec ~/workspace/reold/ytm-color-spec.md).
-   The old tint was a hash of the track id, so the same thumbnail could be
-   brown in YTM and blue-grey here. Now: sample the HQ artwork at 64x64,
-   quantise to 4 bits/channel, drop near-black/white/grey pixels, score
-   buckets count x (0.35 + saturation) so the prominent colourful colour
-   wins (not the whole-image average), then darken in HSL preserving hue
-   (saturation clamped 35-65%, lightness 13% at the top, gradient to black
-   by 70%). Cached per track in memory + localStorage, crossfaded 300ms,
-   applied to player / inner sheet / queue / lyrics / miniplayer.
-   Any failure falls back to pure black, never a default hue. */
-var TINT_LS_KEY = "svara-test:tints:v1";
+/* Artwork tint: exact clean-room port of the decompiled YTM extractor
+   (~/workspace/reold/ytm-color-spec.md, deep update 2026-12-20).
+   Sample min-dimension 100px, greedy first-fit HSB clustering
+   (hue <26deg, |ds| <0.3, |db| <0.3 vs the cluster's first pixel),
+   population sort, mean HSB per cluster. Top colour: primary gate
+   (s>0.3,b>0.8)|(s>0.6,b>0.5) with orange/skin-band rejection, else
+   first cluster passing the HSL fallback filter, else largest.
+   One deviation, forced by the spec's own verification: the primary
+   gate also needs >=1% of pixels, or a 12px red logo cluster wins
+   Gehra Hua (and a 2px one wins Saiyaara) over the whole artwork.
+   Dark palette: saturation preserved (s<0.15 -> 0, cap 0.85, never
+   floored), base brightness by hue, sections +0.10/+0.05/0/-0.05.
+   Cached per track, crossfaded 300ms. Failure -> default grey palette. */
+var TINT_LS_KEY = "svara-test:tints:v3"; /* v3: exact HSB extractor */
 var tintCache = null, tintFront = null, tintSeq = 0, tintCurrentId = null;
+var currentTint = null; /* {h,s,b}|null top colour, for carousel tint blending */
 function loadTintCache(){
   if (tintCache) return tintCache;
   tintCache = {};
@@ -4173,52 +4387,99 @@ function rgbToHsl(r, g, b){
   }
   return {h:h, s:s, l:l};
 }
-function hslHex(h, s, l){ /* s,l in percent */
-  s /= 100; l /= 100;
-  var c = (1 - Math.abs(2*l - 1)) * s, x = c * (1 - Math.abs((h/60) % 2 - 1)), m = l - c/2;
+function rgbToHsb(r, g, b){
+  r /= 255; g /= 255; b /= 255;
+  var max = Math.max(r,g,b), min = Math.min(r,g,b), d = max - min, h = 0;
+  if (d){
+    if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) * 60;
+    else if (max === g) h = ((b - r) / d + 2) * 60;
+    else h = ((r - g) / d + 4) * 60;
+  }
+  return {h:h, s:max ? d / max : 0, b:max};
+}
+function hsbToRgb(h, s, b){ /* -> [r,g,b] 0..255 */
+  h = ((h % 360) + 360) % 360;
+  var c = b * s, x = c * (1 - Math.abs((h / 60) % 2 - 1)), m = b - c;
   var rgb = h < 60 ? [c,x,0] : h < 120 ? [x,c,0] : h < 180 ? [0,c,x]
     : h < 240 ? [0,x,c] : h < 300 ? [x,0,c] : [c,0,x];
-  return "#" + rgb.map(function(v){
-    return ("0" + Math.round((v + m) * 255).toString(16)).slice(-2);
+  return rgb.map(function(v){ return (v + m) * 255; });
+}
+function hsbHex(h, s, b){
+  return "#" + hsbToRgb(h, s, b).map(function(v){
+    return ("0" + Math.round(Math.max(0, Math.min(255, v))).toString(16)).slice(-2);
   }).join("");
 }
-/* pixels: ImageData-like {data,width,height}. Returns {h,s} with s clamped
-   for the tint, or null when the art has no colourful pixel (white/black/
-   grey art -> neutral black fallback). */
-function extractTopColor(pixels){
-  var data = pixels.data, buckets = {}, best = null;
-  for (var i = 0; i < data.length; i += 4){
-    if (data[i+3] < 200) continue;
-    var r = data[i], g = data[i+1], b = data[i+2];
-    var hsl = rgbToHsl(r, g, b);
-    if (hsl.l < .08 || hsl.l > .92 || hsl.s < .12) continue;
-    var key = ((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4);
-    var bucket = buckets[key] || (buckets[key] = {n:0, r:0, g:0, b:0, s:0});
-    bucket.n++; bucket.r += r; bucket.g += g; bucket.b += b; bucket.s += hsl.s;
+function contrastVsWhite(rgb){ /* WCAG relative luminance ratio */
+  var lum = 0, weights = [0.2126, 0.7152, 0.0722];
+  for (var i = 0; i < 3; i++){
+    var c = rgb[i] / 255;
+    lum += weights[i] * (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
   }
-  Object.keys(buckets).forEach(function(key){
-    var bucket = buckets[key];
-    var score = bucket.n * (0.35 + bucket.s / bucket.n);
-    if (!best || score > best.score) best = {score:score, bucket:bucket};
-  });
-  if (!best) return null;
-  var c = best.bucket;
-  var top = rgbToHsl(c.r / c.n, c.g / c.n, c.b / c.n);
-  return {h:Math.round(top.h) % 360,
-    s:Math.round(Math.min(65, Math.max(35, top.s * 100)))};
+  return 1.05 / (lum + 0.05);
 }
-function tintColors(tint){ /* tint {h,s} or null -> surface colours */
-  if (!tint) return {top:"#000000", mid:"#000000", deep:"#000000", row:"#000000",
-    rowHover:"#161616", playing:"#1c1c1c", lyrics:"#000000"};
-  return {
-    top:hslHex(tint.h, tint.s, 13),
-    mid:hslHex(tint.h, tint.s, 8),
-    deep:hslHex(tint.h, tint.s, 5),
-    row:hslHex(tint.h, tint.s, 8),
-    rowHover:hslHex(tint.h, tint.s, 11),
-    playing:hslHex(tint.h, Math.min(70, tint.s + 8), 16),
-    lyrics:hslHex(tint.h, tint.s, 18)
-  };
+/* pixels: ImageData-like {data,width,height} at min-dimension 100.
+   Returns the top colour HSB {h,s,b}, or null for empty input. */
+function extractTopColor(pixels){
+  var data = pixels.data, clusters = [], total = 0;
+  for (var i = 0; i < data.length; i += 4){
+    total++;
+    var px = rgbToHsb(data[i], data[i+1], data[i+2]);
+    var joined = null;
+    for (var j = 0; j < clusters.length; j++){
+      var rep = clusters[j].rep;
+      var dh = Math.abs(px.h - rep.h); dh = Math.min(dh, 360 - dh);
+      if (dh < 26 && Math.abs(px.s - rep.s) < 0.3 && Math.abs(px.b - rep.b) < 0.3){
+        joined = clusters[j]; break;
+      }
+    }
+    if (!joined){
+      joined = {rep:px, n:0, sumH:0, sumS:0, sumB:0};
+      clusters.push(joined);
+    }
+    var adjH = (px.h < 52 && (joined.rep.h < 26 || joined.rep.h > 334))
+      ? px.h + 360 : px.h;
+    joined.n++; joined.sumH += adjH; joined.sumS += px.s; joined.sumB += px.b;
+  }
+  if (!clusters.length) return null;
+  clusters.sort(function(a, b){ return b.n - a.n; });
+  var means = clusters.map(function(c){
+    return {h:(c.sumH / c.n) % 360, s:c.sumS / c.n, b:c.sumB / c.n, n:c.n};
+  });
+  var fallback = null;
+  for (var k = 0; k < means.length; k++){
+    var m = means[k];
+    var primary = ((m.s > 0.3 && m.b > 0.8) || (m.s > 0.6 && m.b > 0.5))
+      && m.n >= total * 0.01; /* logo-cluster guard, see header */
+    if (primary && !(m.h >= 14 && m.h <= 37 && !(m.s >= 0.6 && m.b >= 0.75)))
+      return {h:m.h, s:m.s, b:m.b};
+    if (!fallback){
+      var rgb = hsbToRgb(m.h, m.s, m.b);
+      var hsl = rgbToHsl(rgb[0], rgb[1], rgb[2]);
+      if (hsl.l <= 0.88 && (hsl.s >= 0.18 || hsl.l <= 0.69) && hsl.l >= 0.09
+          && (hsl.s >= 0.12 || hsl.l >= 0.24)
+          && (hsl.h < 14 || hsl.h >= 66
+              || (hsl.l > 0.11 && contrastVsWhite(rgb) <= 3.1)))
+        fallback = m;
+    }
+  }
+  var top = fallback || means[0];
+  return {h:top.h, s:top.s, b:top.b};
+}
+/* Dark palette sections from the top colour, mapped onto surface vars:
+   section1 top, section2 mid/hover, section3 rows, section4 deep.
+   Playing/lyrics sit one step up so they read against rows. */
+function tintColors(tint){
+  if (!tint) return {top:"#282828", mid:"#232323", deep:"#131313", row:"#1d1d1d",
+    rowHover:"#232323", playing:"#282828", lyrics:"#232323"};
+  var h = tint.h;
+  var s = tint.s < 0.15 ? 0 : Math.min(0.85, tint.s);
+  var b0 = (h > 200 || h <= 30) ? 0.15 : 0.10;
+  var warm = h > 30 && h <= 80;
+  var s1 = hsbHex(h, s, b0 + (warm ? 0.12 : 0.10));
+  var s2 = hsbHex(h, s, b0 + (warm ? 0.06 : 0.05));
+  var s3 = hsbHex(h, s, b0);
+  var s4 = hsbHex(h, s, Math.max(0, b0 - 0.05));
+  return {top:s1, mid:s2, deep:s4, row:s3, rowHover:s2, playing:s1, lyrics:s2};
 }
 function setTintVars(el, colors){
   el.style.setProperty("--tint-top", colors.top);
@@ -4245,11 +4506,14 @@ function syncThemeColor(force){
   themeStep = step;
   var t = step / 24, hex = tintTopHex;
   var rgb = [1, 3, 5].map(function(i){ return parseInt(hex.slice(i, i + 2), 16); });
-  theme.setAttribute("content", "#" + rgb.map(function(v){
+  var hexOut = "#" + rgb.map(function(v){
     return ("0" + Math.round(v * t).toString(16)).slice(-2);
-  }).join(""));
+  }).join("");
+  theme.setAttribute("content", hexOut);
+  document.documentElement.style.setProperty("--top-strip", hexOut);
 }
 function applyTint(tint){
+  currentTint = tint || null;
   var colors = tintColors(tint);
   var sheet = $("#playerSheet"), a = $("#tintA"), b = $("#tintB");
   if (!sheet || !a || !b) return;
@@ -4271,16 +4535,60 @@ function sampleArtwork(url){
     img.crossOrigin = "anonymous";
     img.onload = function(){
       try {
+        var scale = Math.min(1, 100 / Math.min(img.naturalWidth, img.naturalHeight));
         var canvas = document.createElement("canvas");
-        canvas.width = 64; canvas.height = 64;
+        canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+        canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
         var ctx = canvas.getContext("2d", {willReadFrequently:true});
-        ctx.drawImage(img, 0, 0, 64, 64);
-        resolve(extractTopColor(ctx.getImageData(0, 0, 64, 64)));
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(extractTopColor(ctx.getImageData(0, 0, canvas.width, canvas.height)));
       } catch(e){ reject(e); }
     };
     img.onerror = reject;
     img.src = url;
   });
+}
+/* Resolve a track's tint (cache -> sample -> proxy retry), caching the
+   result. cb(tint|null). Used for carousel neighbours so a peek never
+   waits on decode/sample (swipe spec §2). */
+function ensureTint(t, cb){
+  var cache = loadTintCache();
+  var cached = t.id ? cache[t.id] : null;
+  if (cached && typeof cached.h === "number"){ cb(cached.s ? cached : null); return; }
+  if (!t.img){ cb(null); return; }
+  var url = saavnImg(t.img, 500);
+  var done = function(tint){
+    if (t.id){ cache[t.id] = tint || {h:0, s:0}; saveTintCache(); }
+    if (tint) t.h1 = tint.h;
+    cb(tint);
+  };
+  sampleArtwork(url).then(done)
+    .catch(function(){ return sampleArtwork(PROXY_URL + encodeURIComponent(url)).then(done); })
+    .catch(function(){ cb(null); });
+}
+/* Pre-render neighbours before any drag: preload prev/next artwork
+   (mini 150 + full 500) and precompute their tints, idle after a track
+   change. Shuffle next is unknowable, so only prev is prepared then. */
+var neighbourTimer = null;
+function prefetchNeighbours(){
+  clearTimeout(neighbourTimer);
+  neighbourTimer = setTimeout(function(){
+    var len = state.queue.length;
+    if (len < 2 || !state.currentId) return;
+    var idxs = [(state.qIndex - 1 + len) % len];
+    if (!state.shuffle){
+      if (state.qIndex < len - 1) idxs.push(state.qIndex + 1);
+      else if (state.repeat === 1) idxs.push(0);
+    }
+    idxs.forEach(function(i){
+      var t = trackById(state.queue[i]);
+      if (!t || !t.img) return;
+      [150, 500].forEach(function(size){
+        var im = new Image(); im.decoding = "async"; im.src = saavnImg(t.img, size);
+      });
+      ensureTint(t, function(){});
+    });
+  }, 700);
 }
 function applyTrackTint(t){
   var seq = ++tintSeq;
@@ -4390,16 +4698,25 @@ function syncPlayIcons(){
   }
 }
 function syncLikeUI(){
-  /* one like control per player state (mini / compact / full); the heart
-     swaps outline -> solid when liked (fill alone can't fill an outline) */
-  var liked = !!currentTrack().liked;
-  ["#playerLike"].forEach(function(sel){
-    var btn = $(sel); if (!btn) return;
-    btn.classList.toggle("liked", liked);
-    btn.innerHTML = liked ? ICONS.heartSolid : ICONS.heart;
-    btn.setAttribute("aria-label", liked ? "Unlike song" : "Like song");
-    btn.setAttribute("aria-pressed", liked ? "true" : "false");
-  });
+  /* action pills: like/dislike pressed state + download label */
+  var t = currentTrack();
+  var liked = !!t.liked, disliked = !!(t.id && state.disliked[t.id]);
+  var like = $("#pillLike"), dislike = $("#pillDislike");
+  if (like){
+    like.setAttribute("aria-pressed", liked ? "true" : "false");
+    like.setAttribute("aria-label", liked ? "Unlike song" : "Like song");
+  }
+  if (dislike){
+    dislike.setAttribute("aria-pressed", disliked ? "true" : "false");
+    dislike.setAttribute("aria-label", disliked ? "Remove dislike" : "Dislike song");
+  }
+  var dl = $("#actionDownload"), dlLabel = $("#downloadLabel");
+  if (dl && dlLabel){
+    var downloaded = !!(t.id && state.downloads[t.id]);
+    dlLabel.textContent = downloaded ? "Downloaded" : "Download";
+    dl.setAttribute("aria-pressed", downloaded ? "true" : "false");
+    dl.setAttribute("aria-label", downloaded ? "Delete download" : "Download song");
+  }
   $$("[data-track-row]").forEach(function(el){
     var t = REAL[normId(el.dataset.trackRow)];
     el.classList.toggle("is-liked", !!(t && t.liked));
@@ -5223,17 +5540,14 @@ function paintSongVideoToggle(){
   /* Only a confident match earns the switcher: idle/searching/none/error
      all keep it out of the layout entirely. */
   var confident = videoMatchState === "found" && !!videoMatch;
-  var wasHidden = toggle.hidden;
   toggle.hidden = !confident;
   song.classList.toggle("active", !videoMode);
   song.setAttribute("aria-selected", String(!videoMode));
   video.classList.toggle("active", videoMode);
   video.setAttribute("aria-selected", String(videoMode));
   video.title = confident ? videoMatch.title : "";
-  /* Showing/hiding shifts the artwork column; refresh the sheet morph
-     geometry so drag anchors stay exact. */
-  if (wasHidden !== toggle.hidden && typeof elSheet !== "undefined" && elSheet)
-    measurePlayer();
+  /* Switcher sits in the fixed-height top bar: showing/hiding it shifts
+     nothing in the artwork column, so no geometry re-measure. */
 }
 function prefetchVideoMatch(t, autoplay){
   var seq = ++videoSeq;
@@ -5284,7 +5598,7 @@ function enterVideoMode(autoplay){
   if (!videoMatch || videoMatchFor !== t.id) return;
   if (audio.src && !audio.paused) state.time = audio.currentTime || state.time;
   audio.pause();
-  videoMode = true; videoEndedHandled = false;
+  videoMode = true; videoEndedHandled = false; updateMarqueePause();
   videoPos = state.time || 0; videoPosAt = Date.now();
   videoPlaying = autoplay !== false && state.playing;
   state.playing = videoPlaying;
@@ -5311,7 +5625,7 @@ function exitVideoMode(resumeAudio){
   var pos = videoPlaying
     ? videoPos + (Date.now() - videoPosAt) / 1000 : videoPos;
   var wasPlaying = videoPlaying;
-  videoMode = false; videoPlaying = false;
+  videoMode = false; videoPlaying = false; updateMarqueePause();
   var wrap = $("#videoWrap");
   wrap.innerHTML = ""; wrap.hidden = true;
   document.body.classList.remove("video-mode");
@@ -5378,6 +5692,12 @@ $("#modeVideo").addEventListener("click", function(){
 });
 
 /* ---------------- tabs: queue / lyrics / related ---------------- */
+/* Queue source for display: mix/playlist/album name, never "History"
+   (or the generic "Queue") -- those read as "Up next" instead. */
+function queueSourceLabel(){
+  var src = state.queueSource || "";
+  return (src && src !== "Queue" && src !== "History") ? src : "";
+}
 function renderTabPanel(){
   var panel = $("#tabPanel");
   $$(".tab-btn").forEach(function(b){
@@ -5387,7 +5707,8 @@ function renderTabPanel(){
   if (state.tab === "queue"){
     var apOn = !!state.settings.autoplay, dividerDone = false;
     var qf = state.queueFilter || "all";
-    panel.innerHTML = '<div class="queue-head"><div class="queue-head-main"><strong>'+esc(state.queueSource)+'</strong> <span class="queue-count">'
+    panel.innerHTML = '<div class="queue-head"><div class="queue-head-main"><strong>Up next</strong> <span class="queue-count">'
+      + (queueSourceLabel() ? esc(queueSourceLabel())+' · ' : '')
       + (state.queue.length ? (state.qIndex+1)+' of '+state.queue.length : '0 songs')+'</span></div>'
       + '<button class="queue-add" data-save-queue aria-label="Save queue as playlist">'
       + '<svg class="ic" viewBox="0 -960 960 960" aria-hidden="true"><path d="M160-240q-12.75 0-21.375-8.675T130-270q0-12.825 8.625-21.325T160-300h280q12.75 0 21.375 8.675T470-270q0 12.825-8.625 21.325T440-240H160Zm0-200q-12.75 0-21.375-8.675T130-470q0-12.825 8.625-21.325T160-500h440q12.75 0 21.375 8.675T630-470q0 12.825-8.625 21.325T600-440H160Zm0-200q-12.75 0-21.375-8.675T130-670q0-12.825 8.625-21.325T160-700h440q12.75 0 21.375 8.675T630-670q0 12.825-8.625 21.325T600-640H160Zm570 330v90h90q12.75 0 21.375 8.675T850-190q0 12.825-8.625 21.325T820-160h-90v90q0 12.75-8.675 21.375T700-40q-12.825 0-21.325-8.625T670-70v-90h-90q-12.75 0-21.375-8.675T550-190q0-12.825 8.625-21.325T580-220h90v-90q0-12.75 8.675-21.375T700-340q12.825 0 21.325 8.625T730-310Z"/></svg></button></div>'
@@ -5828,9 +6149,84 @@ var reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
 var reducedMotion = reducedMotionQuery.matches;
 if (reducedMotionQuery.addEventListener)
   reducedMotionQuery.addEventListener("change", function(e){
-    reducedMotion = e.matches;
+    reducedMotion = e.matches; refreshMarquees();
     if (state.tab === "lyrics"){ cancelWordFill(); lastLyric = -2; renderTabPanel(); }
   });
+/* ---- Title marquee (ytm-marquee-spec) ----
+   Title only (full/half/compact/mini); artist always ellipsizes.
+   Overflow-only: 30px/s linear, 1200ms hold, ghost copy one
+   text-width + box/3 behind, 24px mask fade both ends, forever.
+   Paused while dragging, hidden, in video mode, or off-surface.
+   Reduced motion: plain ellipsis, no duplicate. */
+var mqState = {}, mqHold = false;
+function mqEntry(el){
+  if (!mqState[el.id]) mqState[el.id] = {el:el, text:"", anim:null};
+  return mqState[el.id];
+}
+function setMarqueeTitle(el, text){
+  if (!el) return;
+  var e = mqEntry(el); e.text = text;
+  buildMarquee(e);
+}
+function buildMarquee(e){
+  var el = e.el;
+  if (e.anim){ e.anim.cancel(); e.anim = null; }
+  el.classList.remove("mq-on");
+  el.textContent = e.text;
+  if (reducedMotion || !e.text) return;
+  requestAnimationFrame(function(){
+    if (el.textContent !== e.text) return; /* superseded */
+    var boxW = el.clientWidth, textW = el.scrollWidth;
+    if (!boxW || textW <= boxW + 1) return; /* fits: static, no mask */
+    var gap = boxW / 3, dist = textW + gap;
+    var track = document.createElement("span");
+    track.className = "mq-track"; track.style.columnGap = gap + "px";
+    var a = document.createElement("span");
+    a.className = "mq-copy"; a.textContent = e.text;
+    var b = document.createElement("span");
+    b.className = "mq-copy"; b.textContent = e.text;
+    b.setAttribute("aria-hidden", "true");
+    track.appendChild(a); track.appendChild(b);
+    el.textContent = ""; el.appendChild(track);
+    el.classList.add("mq-on");
+    var rtl = getComputedStyle(el).direction === "rtl";
+    var travelMs = dist / 30 * 1000, total = 1200 + travelMs;
+    var end = (rtl ? dist : -dist) + "px";
+    e.anim = track.animate([
+      {transform:"translateX(0px)", offset:0},
+      {transform:"translateX(0px)", offset:1200 / total},
+      {transform:"translateX(" + end + ")", offset:1}
+    ], {duration:total, iterations:Infinity, easing:"linear"});
+    updateMarqueePause();
+  });
+}
+function refreshMarquees(){
+  Object.keys(mqState).forEach(function(k){ buildMarquee(mqState[k]); });
+}
+function updateMarqueePause(){
+  Object.keys(mqState).forEach(function(k){
+    var e = mqState[k];
+    if (!e.anim) return;
+    var onSurface = k === "miniTitle" ? s < 0.5
+      : k === "compactTitle" ? expandProgress(q, qHalf).b > 0.6
+      : s >= 0.5; /* playerTitle */
+    var run = onSurface && !mqHold && !document.hidden &&
+      !(typeof videoMode !== "undefined" && videoMode);
+    if (run){ if (e.anim.playState === "paused") e.anim.play(); }
+    else if (e.anim.playState === "running") e.anim.pause();
+  });
+}
+document.addEventListener("visibilitychange", updateMarqueePause);
+document.addEventListener("pointerdown", function(ev){
+  if (ev.target.closest && ev.target.closest("#playerSheet")){
+    mqHold = true; updateMarqueePause();
+  }
+}, true);
+["pointerup","pointercancel"].forEach(function(t){
+  document.addEventListener(t, function(){
+    if (mqHold){ mqHold = false; updateMarqueePause(); }
+  }, true);
+});
 function isDesktop(){ return window.innerWidth >= 840; }
 function maxS(){ return isDesktop() ? 1 : 2; } /* desktop: tabs are the right pane already */
 function sToPx(v){ return v <= 1 ? v * travel : travel + (v - 1) * travel2; }
@@ -5856,7 +6252,7 @@ var elMini = $("#miniLayer"), elArt = $("#playerArt"), elTabsHandle = $("#tabsHa
 var elCompact = $("#compactRow"), seekDy = 0;
 var elSheet = $("#playerSheet"), elFull = $("#fullLayer");
 var elNav = $("#bottomNav"), elScrim = $("#playerScrim");
-var elFadeOnQ = [".player-info",".transport",".action-row"].map(function(sel){ return $(sel); });
+var elFadeOnQ = [".player-info",".transport",".action-pills"].map(function(sel){ return $(sel); });
 /* Perf (WASM-research architecture, no WASM UI): DOM + native scroll for
    lists, snap anchors with a velocity spring, GPU layers only. One rAF
    write per frame; drag writes transform/opacity only, on the sheet/nav/
@@ -5890,20 +6286,21 @@ function setS(value){
   writeVar("--o-nav", 1 - range(p, 0, 0.2), elNav);
   writeVar("--o-mini", oMini);
   writeVar("--art", smooth(range(p, 0, 0.85)));
-  writeVar("--o-top", range(p, 0.3, 0.7));
+  /* stop 3 (max): top bar (chevron/switcher/dots) fades out entirely;
+     compact row + play only. Stop 1 (peek): source only, pane chrome
+     (tabs+panel) fades in toward half. */
+  writeVar("--o-top", range(p, 0.3, 0.7) * (1 - range(expandProgress(q, qHalf).b, 0.55, 0.95)));
+  writeVar("--o-peek-src", 1 - range(q, 0, qHalf * 0.35));
+  writeVar("--o-pane-chrome", range(q, qHalf * 0.15, qHalf * 0.7));
   /* 50:50 detent (q=qHalf): the SINGLE artwork layer scales to its half
-     size anchored at its top (below the Song/Video toggle, which stays
-     through the half detent), and title/seek/transport translate by the
-     same delta so title is always BELOW the artwork, never overlaid.
+     size anchored at its top; title/artist translate to OVERLAY the
+     artwork's bottom edge, seek/transport sit below it, queue beneath.
      Past half (b) that same layer morphs continuously into the 48px
      compact-row slot while the pane takes the screen. No duplicate
      artwork backdrop, transform/opacity only throughout. */
   var ep = expandProgress(q, qHalf), ea = ep.a, eb = ep.b;
   writeVar("--o-expand", ea * (1 - eb));
   writeVar("--o-toggle", range(p, 0.3, 0.7) * (1 - range(eb, 0, 0.45)));
-  /* queue-source label ("History") only in the full player: gone for the
-     whole pane transition so it never ghosts over the morph */
-  writeVar("--o-label", range(p, 0.3, 0.7) * (1 - range(q, 0, 0.08)));
   writeVar("--o-title", range(p, 0.1, 0.7) * (1 - range(eb, 0, 0.55)));
   writeVar("--o-seek", range(p, 0.45, 0.8) * (1 - range(eb, 0.45, 0.9)));
   writeVar("--o-transport", range(p, 0.55, 0.9) * (1 - range(eb, 0, 0.5)));
@@ -5913,6 +6310,7 @@ function setS(value){
   if (lastWritten._seekTy !== seekTy){
     lastWritten._seekTy = seekTy;
     elSheet.style.setProperty("--seek-ty", seekTy + "px");
+    elSheet.style.setProperty("--pill-ty", seekTy + "px");
   }
   var transTy = Math.round(artGeom.transDyHalf * ea * 10) / 10;
   if (lastWritten._transTy !== transTy){
@@ -5974,6 +6372,7 @@ function setS(value){
     + (q>0.9?"T":"") + (p<0.5?"a":"") + (oMini>0.01?"v":"")
     + (eb>0.5?"f":"") + (s>0.5?"e":"") + (q>qHalf*0.5?"Q":"") + (q>0.05?"q":"")
     + (eb>0.3?"c":"") + (eb>0.6?"C":"") + (eb>0.7?"k":"") + (eb>0.05?"w":"")
+    + (q>qHalf*0.2?"P":"")
     + (q<0.99?"g":"");
   if (bucket !== lastBucket){
     lastBucket = bucket;
@@ -5986,10 +6385,13 @@ function setS(value){
     elCompact.style.pointerEvents = eb > 0.6 ? "auto" : "none";
     elCompact.style.visibility = eb > 0.3 ? "visible" : "hidden";
     elFadeOnQ.forEach(function(el){ el.style.pointerEvents = eb > 0.5 ? "none" : ""; });
+    $(".player-topbar").style.pointerEvents = eb > 0.6 ? "none" : "";
+    $(".action-pills").style.pointerEvents = q > qHalf * 0.2 ? "none" : "";
+    updateMarqueePause();
     $(".seek-wrap").style.pointerEvents = eb > 0.7 ? "none" : "";
-    /* Song/Video switcher stays through the 50:50 detent (artwork morphs
-       below it, never under it); gone (not just transparent) once past
-       half toward the compact row. */
+    /* Song/Video switcher (top bar centre) stays through the 50:50
+       detent; gone (not just transparent) once past half toward the
+       compact row. */
     var toggle = $(".song-video-toggle");
     toggle.style.pointerEvents = eb > 0.05 ? "none" : "";
     toggle.style.visibility = eb > 0.5 ? "hidden" : "";
@@ -6033,51 +6435,49 @@ function measurePlayer(){
   var prevArtGeom = artGeom;
   var topbar = $(".player-topbar");
   topbarBottom = topbar.offsetTop + topbar.offsetHeight;
-  /* peek capped: on tall screens the uncapped remainder made qHalf so
-     small its clamp pushed the pane up over the transport at the half
-     detent. 96px peek (handle + tab bar + sliver) keeps the detent a
-     real drag away and landing exactly below transport. */
-  var peek = Math.min(96, Math.max(72, sheet.offsetHeight - topbarBottom - $(".player-left").offsetHeight));
-  var fullPaneH = Math.max(peek, sheet.offsetHeight - (topbarBottom + 72));
+  /* Stop 1 (peek): handle + source only, 72px. Stop 3 (max): compact
+     row at the very top (safe area), top bar gone, so the full pane
+     starts below compactTop+72. */
+  var compactTop = topbar.offsetTop;
+  var peek = Math.min(72, Math.max(64, sheet.offsetHeight - topbarBottom - $(".player-left").offsetHeight));
+  var fullPaneH = Math.max(peek, sheet.offsetHeight - (compactTop + 72));
   travel2 = Math.max(80, fullPaneH - peek);
   var seekEl = $(".seek-wrap"), transEl = $(".transport"), infoEl = $(".player-info");
   var seekRect = seekEl.getBoundingClientRect();
   var transRect = transEl.getBoundingClientRect();
   var infoRect = infoEl.getBoundingClientRect();
-  /* 50:50 layout, single artwork layer: artwork anchored at its full-
-     player top (below the toggle), sized to the largest square that
-     still leaves title + seek + transport BELOW it and a usable queue
-     sheet under transport. On tall screens it expands toward full
-     width; in a short webview it shrinks instead of overlapping.
-     Title/seek/transport all translate by the same delta, preserving
-     flow order at every drag position. */
+  /* Stop 2 (half): artwork anchored at its full-player top, expanded to
+     the largest square leaving seek + transport below it and a usable
+     queue under transport. Title/artist OVERLAY the artwork bottom;
+     pills fade out. In a short webview art shrinks, never overlaps. */
   var sheetW = sheet.offsetWidth, sheetH = sheet.offsetHeight;
   var artLeft0 = artRect.left - sheetRect.left, artTop0 = artRect.top - sheetRect.top;
   var tabsHalfMin = 168; /* handle + tab bar + queue head/first rows */
-  var fitArt = sheetH - artTop0 - infoRect.height - seekRect.height
-    - transRect.height - 24 - tabsHalfMin;
+  var fitArt = sheetH - artTop0 - seekRect.height
+    - transRect.height - 24 - tabsHalfMin; /* title overlays art */
   var expandSize = Math.max(120, Math.min(sheetW - 32, fitArt));
-  var delta = expandSize - artRect.width;
-  var halfPaneTop = (transRect.bottom - sheetRect.top) + delta + 10;
+  var infoDy = (artTop0 + expandSize - infoRect.height - 10) - (infoRect.top - sheetRect.top);
+  var seekDyHalf = (artTop0 + expandSize + 6) - (seekRect.top - sheetRect.top);
+  var halfPaneTop = (transRect.bottom - sheetRect.top) + seekDyHalf + 10;
   var halfPaneH = Math.max(120, sheetH - halfPaneTop);
   qHalf = Math.min(0.7, Math.max(0.08, (halfPaneH - peek) / travel2));
   var root = document.documentElement.style;
   root.setProperty("--tabs-h", fullPaneH + "px");
   root.setProperty("--tabs-travel", travel2 + "px");
-  root.setProperty("--compact-y", topbarBottom + "px");
-  seekDy = (topbarBottom + 72) - (seekRect.top - sheetRect.top);
+  root.setProperty("--compact-y", compactTop + "px");
+  seekDy = (compactTop + 72) - (seekRect.top - sheetRect.top);
   var miniX = isDesktop() ? 24 : 16;
   var artLeft = artRect.left - sheetRect.left, artTop = artRect.top - sheetRect.top;
   artGeom = artRect.width ? {
     dxMini: miniX - artLeft, dyMini: 10 - artTop,
-    dxCompact: 16 - artLeft, dyCompact: (topbarBottom + 12) - artTop,
+    dxCompact: 16 - artLeft, dyCompact: (compactTop + 12) - artTop,
     scale: 48 / artRect.width,
     dxExpand: (sheetW - expandSize) / 2 - artLeft,
-    dyExpand: 0, /* anchored below the toggle; never slides under topbar */
+    dyExpand: 0, /* anchored at full-player top; never slides under topbar */
     scaleExpand: expandSize / artRect.width,
     infoDx: 16 - 32 - (infoRect.left - sheetRect.left), /* text lands at x16 (32px padding) */
-    infoDy: delta, /* title stays below the artwork by construction */
-    seekDyHalf: delta, transDyHalf: delta, bgH: expandSize
+    infoDy: infoDy, /* title overlays artwork bottom at half */
+    seekDyHalf: seekDyHalf, transDyHalf: seekDyHalf, bgH: expandSize
   } : prevArtGeom; /* video mode hides artwork: keep song geometry */
   lastWritten = {}; lastBucket = "";
   setS(prevS);
@@ -6150,13 +6550,213 @@ function releaseTarget(velPxMs){
   var sheet = elSheet, panel = $("#tabPanel");
   var drag = null, suppressClickUntil = 0, rafPending = false, pendingPx = null, pendingSwipe = null;
   var momentumRaf = null;
+  /* Carousel swipe state (mini/compact): --swipe is the shared x offset of
+     the current artwork+title+artist unit; the preview unit sits one
+     row-width to the side the next/prev track enters from. */
+  var swipeValue = 0, swipeAnim = null, swipeCommitting = false;
+  var elMiniPrev = $("#miniPreview"), elCompactPrev = $("#compactPreview");
+  var elFullPrev = $("#fullPreview");
+  /* Proportional tint (swipe spec §6): while a neighbour page peeks, the
+     background tint blends current -> incoming by |swipe|/travel, and
+     blends back on return. The idle tint layer carries the incoming
+     colours; sheet --tint-* vars lerp in step (queue/pane/mini share
+     them). Opacity-only layer crossfade + var writes, no repaint of
+     text/artwork. */
+  var tintDrag = null, tintDragSeq = 0;
+  function hexLerp(a, b, t){
+    var out = "#";
+    for (var i = 1; i < 7; i += 2){
+      var va = parseInt(a.slice(i, i + 2), 16), vb = parseInt(b.slice(i, i + 2), 16);
+      out += ("0" + Math.round(va + (vb - va) * t).toString(16)).slice(-2);
+    }
+    return out;
+  }
+  function updateSwipeTint(force){
+    if (!tintDrag || !tintDrag.toColors) return;
+    var progress = Math.min(1, Math.abs(swipeValue) / tintDrag.travel);
+    var step = Math.round(progress * 60);
+    if (!force && step === tintDrag.step) return;
+    tintDrag.step = step;
+    var t = step / 60, from = tintDrag.fromColors, to = tintDrag.toColors;
+    var mixed = {};
+    ["top","mid","deep","row","rowHover","playing","lyrics"].forEach(function(k){
+      mixed[k] = hexLerp(from[k], to[k], t);
+    });
+    setTintVars(elSheet, mixed);
+    /* layer crossfade: whichever layer is on top (tintB) carries the
+       moving opacity, the one beneath stays opaque */
+    if (tintDrag.incomingEl === $("#tintB")){
+      tintDrag.incomingEl.style.opacity = t;
+      if (tintDrag.frontEl) tintDrag.frontEl.style.opacity = 1;
+    } else {
+      tintDrag.incomingEl.style.opacity = 1;
+      if (tintDrag.frontEl) tintDrag.frontEl.style.opacity = 1 - t;
+    }
+    tintTopHex = mixed.top;
+    syncThemeColor(true);
+  }
+  function endSwipeTint(){
+    tintDragSeq++;
+    if (!tintDrag) return;
+    tintDrag = null;
+    elSheet.classList.remove("swipe-tinting");
+    var a = $("#tintA"), b = $("#tintB");
+    [a, b].forEach(function(el){
+      el.style.opacity = "";
+      el.classList.toggle("on", el === tintFront);
+    });
+    var colors = tintColors(currentTint);
+    setTintVars(elSheet, colors);
+    if (tintFront) setTintVars(tintFront, colors);
+    tintTopHex = colors.top;
+    syncThemeColor(true);
+  }
+  function startSwipeTint(travel, t){
+    var seq = ++tintDragSeq;
+    var a = $("#tintA"), b = $("#tintB");
+    var incomingEl = tintFront === a ? b : a;
+    tintDrag = {travel:travel, fromColors:tintColors(currentTint), toColors:null,
+      incomingEl:incomingEl, frontEl:tintFront, step:-1};
+    elSheet.classList.add("swipe-tinting");
+    /* usually precomputed by prefetchNeighbours; if not, blend in
+       whenever the sample lands (drag continues meanwhile) */
+    ensureTint(t, function(tint){
+      if (seq !== tintDragSeq || !tintDrag) return;
+      tintDrag.toColors = tintColors(tint);
+      setTintVars(incomingEl, tintDrag.toColors);
+      updateSwipeTint(true);
+    });
+  }
+  function setSwipe(px){
+    swipeValue = Math.round(px * 10) / 10;
+    pendingSwipe = null;
+    elSheet.style.setProperty("--swipe", swipeValue + "px");
+    if (tintDrag) updateSwipeTint(false);
+  }
+  function hidePreviews(){
+    elMiniPrev.classList.remove("on");
+    elCompactPrev.classList.remove("on");
+    elFullPrev.classList.remove("on");
+    endSwipeTint();
+  }
+  function fillPreview(el, t, mode){
+    el.querySelector(".mini-title,.player-title").textContent = t.title;
+    el.querySelector(".mini-artist,.player-artist").textContent =
+      mode === "full" ? t.artist + " · " + t.album : t.artist;
+    var art = el.querySelector(".preview-art");
+    art.style.setProperty("--h1", t.h1); art.style.setProperty("--h2", t.h2);
+    art.classList.toggle("has-img", !!t.img);
+    var img = art.querySelector("img"), letter = art.querySelector(".art-letter");
+    if (t.img){ img.src = saavnImg(t.img, mode === "full" ? 500 : 150);
+      img.hidden = false; letter.style.display = "none"; }
+    else { img.hidden = true; img.removeAttribute("src"); letter.style.display = ""; }
+    letter.textContent = t.title.charAt(0);
+    if (mode === "full"){
+      /* match the live artwork + info geometry (full or 50:50 expanded)
+         so the page lands exactly where the new current unit renders;
+         measured rects include the current swipe offset, subtract it */
+      var sheetRect = elSheet.getBoundingClientRect();
+      var artRect = elArt.getBoundingClientRect();
+      var infoRect = $(".player-info").getBoundingClientRect();
+      var artW, artLeft, artTop, textLeft, textTop, textW;
+      if (artRect.width > 10){
+        artW = artRect.width;
+        artLeft = artRect.left - sheetRect.left - swipeValue;
+        artTop = artRect.top - sheetRect.top;
+        textLeft = infoRect.left - sheetRect.left - swipeValue + 32;
+        textTop = infoRect.top - sheetRect.top + 20;
+        textW = Math.max(80, infoRect.width - 112);
+      } else { /* video mode: artwork hidden, use song-view geometry */
+        artW = Math.min(sheetRect.width - 64, 360, sheetRect.height * 0.38);
+        artLeft = (sheetRect.width - artW) / 2;
+        artTop = topbarBottom + 8;
+        textLeft = 32; textTop = artTop + artW + 20;
+        textW = sheetRect.width - 64;
+      }
+      art.style.left = artLeft + "px"; art.style.top = artTop + "px";
+      art.style.width = artW + "px"; art.style.height = artW + "px";
+      letter.style.fontSize = Math.round(artW * 0.29) + "px";
+      var text = el.querySelector(".full-preview-text");
+      text.style.left = textLeft + "px"; text.style.top = textTop + "px";
+      text.style.width = textW + "px";
+    }
+  }
+  function showPreview(mode, dir, travel, t){
+    var el = mode === "compact" ? elCompactPrev
+      : mode === "full" ? elFullPrev : elMiniPrev;
+    [elMiniPrev, elCompactPrev, elFullPrev].forEach(function(p){
+      if (p !== el) p.classList.remove("on");
+    });
+    fillPreview(el, t, mode);
+    el.style.setProperty("--swipe-off", (dir > 0 ? travel : -travel) + "px");
+    el.classList.add("on");
+    startSwipeTint(travel, t);
+  }
+  /* What a carousel swipe in this direction would land on. dir +1 = next
+     (swipe left), -1 = prev (swipe right). Mirrors nextTrack/prevTrack,
+     except swipe-right always goes to the previous track (never the
+     >3s restart the button does) so the preview is what you get.
+     No previewable track (autoplay fetch, repeat-one, single track)
+     returns an action: resistance while dragging, act on release. */
+  function resolveSwipeTarget(dir, d){
+    var len = state.queue.length;
+    if (!len || !state.currentId) return null;
+    if (dir < 0){
+      if (len > 1) return {index:(state.qIndex - 1 + len) % len};
+      return {action:"replay"};
+    }
+    if (state.shuffle && len > 1){
+      if (d.shuffleIdx == null){
+        var idx;
+        do { idx = Math.floor(Math.random() * len); } while (idx === state.qIndex);
+        d.shuffleIdx = idx; /* picked once: preview == committed track */
+      }
+      return {index:d.shuffleIdx};
+    }
+    if (!atQueueEnd()) return {index:state.qIndex + 1};
+    if (state.repeat === 1) return {index:0};
+    if (state.repeat === 2) return {action:"replay"};
+    if (state.settings.autoplay) return {action:"autoplay"};
+    return null;
+  }
+  function animateSwipe(from, to, dur, done){
+    cancelAnimationFrame(swipeAnim);
+    if (reducedMotion) dur = Math.min(dur, 90); /* short settle, no overshoot */
+    if (!dur || from === to){ setSwipe(to); if (done) done(); return; }
+    var start = null;
+    function frame(ts){
+      if (start === null) start = ts;
+      var t = Math.min(1, (ts - start) / dur);
+      var e = 1 - Math.pow(1 - t, 3); /* easeOutCubic */
+      setSwipe(from + (to - from) * e);
+      if (t < 1) swipeAnim = requestAnimationFrame(frame);
+      else if (done) done();
+    }
+    swipeAnim = requestAnimationFrame(frame);
+  }
+  function springSwipeBack(){
+    if (!swipeValue){ hidePreviews(); return; }
+    animateSwipe(swipeValue, 0, 260, hidePreviews);
+  }
+  function commitSwipe(d){
+    swipeCommitting = true;
+    var to = d.targetDir > 0 ? -d.travel : d.travel;
+    var idx = d.target.index;
+    var dur = Math.max(220, Math.min(340, 340 * Math.abs(to - swipeValue) / d.travel));
+    var wasPlaying = state.playing; /* settle preserves play/pause intent */
+    animateSwipe(swipeValue, to, dur, function(){
+      /* preview now sits exactly where the new current unit renders:
+         swap the track data underneath it, then reset in the same frame.
+         Commit happens only here, on settle (spec §9). */
+      state.qIndex = idx;
+      setTrack(state.queue[idx], wasPlaying);
+      hidePreviews(); setSwipe(0); swipeCommitting = false;
+    });
+  }
   function flush(){
     rafPending = false;
     if (pendingPx !== null){ setSPx(pendingPx); pendingPx = null; }
-    if (pendingSwipe !== null){
-      elSheet.style.setProperty("--swipe", pendingSwipe + "px");
-      pendingSwipe = null;
-    }
+    if (pendingSwipe !== null) setSwipe(pendingSwipe);
   }
   function schedule(){ if (!rafPending){ rafPending = true; requestAnimationFrame(flush); } }
   /* Manual-scroll momentum only for gestures JS owned (pane not full, or
@@ -6200,17 +6800,33 @@ function releaseTarget(velPxMs){
     var nativePanel = inPanel && (isDesktop() || (q >= 0.99 && panelScroller.scrollTop > 0));
     if (nativePanel && !queueRowEl) return; /* queue rows still track horizontal swipe */
     cancelAnimationFrame(momentumRaf);
+    /* Re-grab mid-settle (spring-back or commit flight): cancel the
+       animation, keep swipeValue as the new drag base. A commit that
+       had not settled is aborted cleanly -- its callback never fires. */
+    cancelAnimationFrame(swipeAnim); swipeCommitting = false;
     var wasSpring = springActive, inheritedVel = springVel;
     cancelAnimationFrame(snapAnim); springActive = false; /* re-grab mid-settle */
     var surface = inPanel ? "panel"
       : e.target.closest(".player-tabs") ? "tabs"
       : e.target.closest("#miniLayer,#compactRow") ? "mini" : "art";
+    /* Carousel applies to the small rows: mini (sheet collapsed) and the
+       compact row (pane raised), whether the finger starts on the text
+       or on the artwork slot. Full-player artwork keeps the damped swipe. */
+    var carousel = null;
+    if (surface === "mini" || surface === "art"){
+      var ebNow = expandProgress(q, qHalf).b;
+      if (s < 0.5) carousel = "mini";
+      else if (ebNow > 0.6) carousel = "compact";
+      else if (p > 0.9 && ebNow <= 0.05) carousel = "full"; /* full + 50:50 */
+    }
     drag = {id:e.pointerId, x0:e.clientX, y0:e.clientY, px0:sToPx(s), axis:null, lock:0,
       surface:surface, moved:false, captured:false, wasSpring:wasSpring, inheritedVel:inheritedVel,
       scroller:panelScroller, pxCur:sToPx(s), lastY:e.clientY, scrollMoved:false,
       queueRow:queueRowEl, nativePanel:nativePanel, swipeDx:0,
+      carousel:carousel, travel:Math.min(sheet.offsetWidth || 420, 640),
+      swipeBase:swipeValue, target:null, targetDir:0, shuffleIdx:null,
       rowW:queueRowEl ? queueRowEl.offsetWidth : 0,
-      pts:[{y:e.clientY, t:performance.now()}]};
+      pts:[{x:e.clientX, y:e.clientY, t:performance.now()}]};
     /* No pointer capture on pointerdown: capturing retargets the click
        to the sheet, which killed taps on the title chevron, artist line,
        tab buttons, queue/related rows and mini/compact text. Capture is
@@ -6226,9 +6842,9 @@ function releaseTarget(velPxMs){
     var dx = ev.clientX - drag.x0, dy = ev.clientY - drag.y0;
     var justLocked = false;
     if (!drag.axis){
-      if (Math.hypot(dx,dy) < 6) return;
+      if (Math.hypot(dx,dy) < 8) return;
       drag.axis = Math.abs(dy) >= Math.abs(dx) ? "v" : "h";
-      drag.lock = 6; /* dead-zone subtracted below: no jump at lock */
+      drag.lock = 8; /* dead-zone subtracted below: no jump at lock */
       justLocked = true;
       if (drag.surface === "panel" && drag.axis !== "v" && !drag.queueRow){ drag = null; return; }
       if (drag.surface === "panel" && drag.axis === "v" && drag.nativePanel){ drag = null; return; }
@@ -6238,7 +6854,7 @@ function releaseTarget(velPxMs){
     }
     drag.moved = true;
     var now = performance.now();
-    drag.pts.push({y:ev.clientY, t:now});
+    drag.pts.push({x:ev.clientX, y:ev.clientY, t:now});
     while (drag.pts.length > 2 && now - drag.pts[0].t > 100) drag.pts.shift();
     if (drag.axis === "h"){
       if (drag.surface === "panel" && drag.queueRow){
@@ -6250,7 +6866,23 @@ function releaseTarget(velPxMs){
         if (trash) trash.classList.toggle("armed", -sdx > drag.rowW * 0.5);
         return;
       }
-      if (drag.surface === "art" || drag.surface === "mini"){
+      if (drag.carousel){
+        /* 1:1 finger tracking: current unit and preview move in lockstep */
+        var raw = drag.swipeBase + dx - (drag.swipeBase ? 0 : Math.sign(dx) * drag.lock);
+        var dir = raw < 0 ? 1 : raw > 0 ? -1 : (drag.targetDir || 1);
+        if (dir !== drag.targetDir){
+          drag.targetDir = dir;
+          drag.target = resolveSwipeTarget(dir, drag);
+          if (drag.target && drag.target.index != null)
+            showPreview(drag.carousel, dir, drag.travel,
+              trackById(state.queue[drag.target.index]));
+          else hidePreviews(); /* nothing to preview: resistance only */
+        }
+        pendingSwipe = (drag.target && drag.target.index != null)
+          ? Math.max(-drag.travel, Math.min(drag.travel, raw))
+          : Math.sign(raw) * Math.min(96, Math.abs(raw) * 0.35);
+        schedule();
+      } else if (drag.surface === "art" || drag.surface === "mini"){
         var sx = dx - Math.sign(dx) * drag.lock;
         pendingSwipe = Math.round(Math.max(-110, Math.min(110, sx * 0.6)) * 10) / 10;
         schedule();
@@ -6258,6 +6890,7 @@ function releaseTarget(velPxMs){
       return;
     }
     pendingSwipe = 0;
+    hidePreviews();
     if (drag.surface === "panel"){
       /* Incremental nested delta: finger up raises the pane to full first,
          excess scrolls the list; finger down un-scrolls the list to its
@@ -6287,16 +6920,17 @@ function releaseTarget(velPxMs){
     if (!drag || (e.pointerId !== undefined && e.pointerId !== drag.id)) return;
     var d = drag; drag = null;
     if (pendingPx !== null){ setSPx(pendingPx); pendingPx = null; } /* release from true position */
-    pendingSwipe = null;
-    elSheet.style.setProperty("--swipe", "0px");
+    if (pendingSwipe !== null) setSwipe(pendingSwipe); /* release from true swipe offset */
     if (d.moved){ lastDragMovedAt = Date.now(); suppressClickUntil = Date.now() + 350; }
     if (cancelled){ /* browser took the gesture (native scroll): settle back */
       if (d.queueRow && d.swipeDx) springQueueRowBack(d.queueRow);
-      else if (d.moved && !d.nativePanel) animateS(nearestStop(s), 0);
+      else if (d.axis === "h" && d.carousel) springSwipeBack();
+      else if (d.moved && !d.nativePanel){ setSwipe(0); hidePreviews(); animateS(nearestStop(s), 0); }
       updatePaneGestureClass();
       return;
     }
     if (!d.moved){
+      setSwipe(0); hidePreviews();
       if (d.wasSpring){ animateS(nearestStop(s), d.inheritedVel); return; }
       if (s < 0.5) expandPlayer();
       else if (e.target && e.target.closest && e.target.closest("#artWrap")){
@@ -6317,6 +6951,31 @@ function releaseTarget(velPxMs){
         }
         return;
       }
+      if (d.carousel){
+        var dir = d.targetDir, dxC = e.clientX - d.x0;
+        var velX = 0; /* px/ms, + = finger right; held-still release = 0 */
+        if (d.pts.length > 1 && performance.now() - d.pts[d.pts.length - 1].t <= 70)
+          velX = (d.pts[d.pts.length - 1].x - d.pts[0].x)
+            / Math.max(1, d.pts[d.pts.length - 1].t - d.pts[0].t);
+        /* Spec §8: commit past 50% of page width, or on a >500px/s
+           fling with >24px displacement. Slow peeks under half return. */
+        var past = Math.abs(swipeValue) > d.travel * 0.5;
+        var fling = Math.abs(swipeValue) > 24 && Math.abs(velX) > 0.5
+          && (dir > 0 ? velX < 0 : velX > 0);
+        if (d.target && d.target.index != null && (past || fling)){
+          commitSwipe(d); /* preview lands, then track data swaps under it */
+        } else if (d.target && d.target.action
+            && (dir > 0 ? dxC < -56 : dxC > 56)){
+          springSwipeBack();
+          if (d.target.action === "autoplay") nextTrack(false); /* extends queue */
+          else if (dir > 0) nextTrack(false); /* repeat-one replay */
+          else replayCurrent(); /* single-track queue */
+        } else {
+          springSwipeBack();
+        }
+        return;
+      }
+      setSwipe(0); hidePreviews();
       if (d.surface === "art" || d.surface === "mini"){
         var dx = e.clientX - d.x0;
         if (dx < -56) nextTrack(false);
@@ -6324,6 +6983,7 @@ function releaseTarget(velPxMs){
       }
       return;
     }
+    setSwipe(0); hidePreviews();
     var vel = dragVelocity(d.pts); /* px/ms, + = finger down */
     if (d.surface === "panel" && d.scrollMoved &&
         d.pxCur >= sToPx(maxS()) - 1 && Math.abs(vel) > 0.05){
@@ -6655,6 +7315,7 @@ function toggleLike(id){
   var t = trackById(id);
   if (!t || !t.id) return;
   t.liked = !t.liked;
+  if (t.liked) delete state.disliked[t.id];
   if (t.rawId){ if (t.liked) LIKED_IDS[t.rawId] = 1; else delete LIKED_IDS[t.rawId]; }
   persist();
   syncLikeUI(); /* player states + every visible row, not just current */
@@ -6662,6 +7323,17 @@ function toggleLike(id){
   if (state.view === "playlist" && state.openPlaylist && state.openPlaylist.id === "liked")
     openPlaylist("liked");
   toast(t.liked ? "Saved to liked songs" : "Removed from liked songs");
+}
+function toggleDislike(id){
+  var t = trackById(id);
+  if (!t || !t.id) return;
+  if (state.disliked[t.id]) delete state.disliked[t.id];
+  else {
+    state.disliked[t.id] = 1;
+    if (t.liked) toggleLike(id); /* dislike and like are exclusive */
+  }
+  persist(); syncLikeUI();
+  toast(state.disliked[t.id] ? "Disliked — we'll show less like this" : "Dislike removed");
 }
 $("#optionsScrim").addEventListener("pointerdown", function(){ closeOptions(); });
 $("#optionsScrim").addEventListener("click", function(){ closeOptions(); });
@@ -6908,7 +7580,13 @@ $("#repeatBtn").addEventListener("click", function(){
   toast(state.repeat===0 ? "Repeat off" : state.repeat===1 ? "Repeat all" : "Repeat one");
   if (state.repeat === 0) maybeAutoplayExtend(false);
 });
-$("#playerLike").addEventListener("click", function(){ toggleLike(state.currentId); });
+$("#pillLike").addEventListener("click", function(){ toggleLike(state.currentId); });
+$("#pillDislike").addEventListener("click", function(){ toggleDislike(state.currentId); });
+$("#actionDownload").addEventListener("click", function(){
+  var t = currentTrack();
+  if (state.downloads[t.id]) deleteDownload(t); else downloadTrack(t);
+});
+$("#actionMix").addEventListener("click", function(){ startRadio(currentTrack(), true); });
 $("#playerTitleBtn").addEventListener("click", function(){
   if (Date.now() - lastDragMovedAt < 300) return;
   goToAlbum(currentTrack());
@@ -7167,6 +7845,7 @@ function persist(){
       history: state.history.slice(0,50),
       liked: likedTracks().map(snapshot),
       likedIds: Object.keys(LIKED_IDS),
+      dislikedIds: Object.keys(state.disliked),
       searches: state.recentSearches,
       downloads: state.downloads,
       settings: state.settings,
@@ -7187,6 +7866,7 @@ function restorePersist(){
     var d = JSON.parse(raw);
     state.history = (d.history||[]).filter(function(h){ return restoreSnapshot(h); });
     if (Array.isArray(d.likedIds)) d.likedIds.forEach(function(id){ LIKED_IDS[id] = 1; });
+    if (Array.isArray(d.dislikedIds)) d.dislikedIds.forEach(function(id){ state.disliked[id] = 1; });
     if (Array.isArray(d.liked))
       d.liked.forEach(function(snap){
         if (snap && snap.rawId) LIKED_IDS[snap.rawId] = 1;
@@ -7286,7 +7966,7 @@ function downloadTrack(t, done){
       t.blobChecked = false;
       toast("Downloaded · " + fmtBytes(size) + " · plays offline");
       addNotification("download", "Download complete", t.title + " · " + fmtBytes(size) + " · plays offline");
-      renderLibrary(); if (state.view === "playlist" && state.openPlaylist && state.openPlaylist.id === "downloads") openPlaylist("downloads");
+      renderLibrary(); syncLikeUI(); if (state.view === "playlist" && state.openPlaylist && state.openPlaylist.id === "downloads") openPlaylist("downloads");
       done();
     }).catch(function(err){
       console.warn("download attempt", i, err); attempt(i+1);
@@ -7302,7 +7982,7 @@ function deleteDownload(t, silent){
       if (t.blobUrl){ URL.revokeObjectURL(t.blobUrl); t.blobUrl = null; }
       t.blobChecked = false;
       if (!silent) toast("Deleted download: " + t.title);
-      renderLibrary();
+      renderLibrary(); syncLikeUI();
       if (state.view === "playlist" && state.openPlaylist && state.openPlaylist.id === "downloads") openPlaylist("downloads");
     });
 }
@@ -7577,12 +8257,12 @@ function watchRegistration(reg){
 function registerServiceWorker(){
   if (!("serviceWorker" in navigator)) return;
   if (!window.isSecureContext) return;
-  /* Root sw.js first (GitHub deployment); data:application/javascript;base64,LyogU3ZhcmEgVGVzdCBzZXJ2aWNlIHdvcmtlciDigJQgYWRhcHRlZCBmcm9tIFN2YXJhIG1haW4ncyBXb3JrYm94IHNldHVwCiAgICh2aXRlLXBsdWdpbi1wd2EgZ2VuZXJhdGVTVywgcmVnaXN0ZXJUeXBlICJwcm9tcHQiLCBza2lwV2FpdGluZzpmYWxzZSwKICAgY2xpZW50c0NsYWltOmZhbHNlLCBjbGVhbnVwT3V0ZGF0ZWRDYWNoZXMsIE5ldHdvcmtGaXJzdCBpbWFnZXMpLgogICBJbiB0aGUgc3RhdGljIHByZXZpZXcgdGhpcyBmaWxlIGxpdmVzIHVuZGVyIGFzc2V0cy8sIHNvIGl0cyBzY29wZSBpcwogICBhc3NldHMvIGFuZCBpdCBjYW5ub3QgY29udHJvbCB0aGUgcGFnZTsgdGhlIEdpdEh1YiBTdmVsdGUgcG9ydCBtdXN0CiAgIHNoaXAgaXQgKG9yIFdvcmtib3gncyBnZW5lcmF0ZWQgc3cuanMpIGF0IHRoZSBhcHAgcm9vdC4gKi8KInVzZSBzdHJpY3QiOwp2YXIgVkVSU0lPTiA9ICJzdmFyYS10ZXN0LXYxMCI7CnZhciBTSEVMTF9DQUNIRSA9IFZFUlNJT04gKyAiLXNoZWxsIjsKdmFyIElNQUdFX0NBQ0hFID0gVkVSU0lPTiArICItaW1hZ2VzIjsKdmFyIEFQSV9DQUNIRSA9IFZFUlNJT04gKyAiLWFwaSI7CnZhciBTSEVMTCA9IFsiLi4vIiwgIi4uL2luZGV4Lmh0bWwiLCAibWFuaWZlc3Qud2VibWFuaWZlc3QiLCAiaWNvbnMvc3ZhcmEuc3ZnIiwgImljb25zLzE4MC5wbmciLCAiaWNvbnMvMTkyLnBuZyIsICJpY29ucy81MTIucG5nIl07CgpzZWxmLmFkZEV2ZW50TGlzdGVuZXIoImluc3RhbGwiLCBmdW5jdGlvbiAoZXZlbnQpIHsKICAvKiBObyBza2lwV2FpdGluZzogYW4gdXBkYXRlIHdhaXRzIHVudGlsIHRoZSB1c2VyIGFjY2VwdHMgaXQgaW4gdGhlCiAgICAgcGFnZSwgc28gcGxheWJhY2sgaXMgbmV2ZXIgaW50ZXJydXB0ZWQgYnkgYSByZWxvYWQuICovCiAgZXZlbnQud2FpdFVudGlsKAogICAgY2FjaGVzLm9wZW4oU0hFTExfQ0FDSEUpLnRoZW4oZnVuY3Rpb24gKGNhY2hlKSB7CiAgICAgIHJldHVybiBQcm9taXNlLmFsbChTSEVMTC5tYXAoZnVuY3Rpb24gKHVybCkgewogICAgICAgIHJldHVybiBjYWNoZS5hZGQobmV3IFVSTCh1cmwsIHNlbGYubG9jYXRpb24uaHJlZikuaHJlZikuY2F0Y2goZnVuY3Rpb24gKCkge30pOwogICAgICB9KSk7CiAgICB9KQogICk7Cn0pOwoKc2VsZi5hZGRFdmVudExpc3RlbmVyKCJhY3RpdmF0ZSIsIGZ1bmN0aW9uIChldmVudCkgewogIGV2ZW50LndhaXRVbnRpbCgKICAgIGNhY2hlcy5rZXlzKCkudGhlbihmdW5jdGlvbiAoa2V5cykgewogICAgICByZXR1cm4gUHJvbWlzZS5hbGwoa2V5cwogICAgICAgIC5maWx0ZXIoZnVuY3Rpb24gKGtleSkgeyByZXR1cm4ga2V5LmluZGV4T2YoVkVSU0lPTikgIT09IDA7IH0pCiAgICAgICAgLm1hcChmdW5jdGlvbiAoa2V5KSB7IHJldHVybiBjYWNoZXMuZGVsZXRlKGtleSk7IH0pKTsKICAgIH0pCiAgKTsKfSk7CgpzZWxmLmFkZEV2ZW50TGlzdGVuZXIoIm1lc3NhZ2UiLCBmdW5jdGlvbiAoZXZlbnQpIHsKICBpZiAoZXZlbnQuZGF0YSAmJiBldmVudC5kYXRhLnR5cGUgPT09ICJTS0lQX1dBSVRJTkciKSBzZWxmLnNraXBXYWl0aW5nKCk7Cn0pOwoKZnVuY3Rpb24gc3RhbGVXaGlsZVJldmFsaWRhdGUoZXZlbnQsIGNhY2hlTmFtZSkgewogIHJldHVybiBjYWNoZXMub3BlbihjYWNoZU5hbWUpLnRoZW4oZnVuY3Rpb24gKGNhY2hlKSB7CiAgICByZXR1cm4gY2FjaGUubWF0Y2goZXZlbnQucmVxdWVzdCkudGhlbihmdW5jdGlvbiAoaGl0KSB7CiAgICAgIHZhciBuZXR3b3JrID0gZmV0Y2goZXZlbnQucmVxdWVzdCkudGhlbihmdW5jdGlvbiAocmVzKSB7CiAgICAgICAgaWYgKHJlcyAmJiAocmVzLm9rIHx8IHJlcy50eXBlID09PSAib3BhcXVlIikpIGNhY2hlLnB1dChldmVudC5yZXF1ZXN0LCByZXMuY2xvbmUoKSk7CiAgICAgICAgcmV0dXJuIHJlczsKICAgICAgfSkuY2F0Y2goZnVuY3Rpb24gKCkgeyByZXR1cm4gaGl0OyB9KTsKICAgICAgcmV0dXJuIGhpdCB8fCBuZXR3b3JrOwogICAgfSk7CiAgfSk7Cn0KCi8qIFJhbmdlIHJlcXVlc3RzIGFnYWluc3QgYSBjYWNoZWQgZnVsbCByZXNwb25zZTogQ2FjaGUgQVBJIGNhbm5vdCBzdG9yZQogICAyMDZzIGFuZCBjYWNoZS5tYXRjaCBkb2VzIG5vdCBzbGljZSwgYnV0IFNhZmFyaSByZXF1aXJlcyBSYW5nZSBmb3IKICAgYXVkaW8gc2VlayDigJQgc2xpY2UgdGhlIGNhY2hlZCBibG9iIGFuZCBhbnN3ZXIgMjA2IG91cnNlbHZlcy4gKi8KZnVuY3Rpb24gcmFuZ2VSZXNwb25zZShldmVudCkgewogIHJldHVybiBjYWNoZXMubWF0Y2goZXZlbnQucmVxdWVzdCwge2lnbm9yZVNlYXJjaDogdHJ1ZX0pLnRoZW4oZnVuY3Rpb24gKGhpdCkgewogICAgaWYgKCFoaXQpIHJldHVybiBmZXRjaChldmVudC5yZXF1ZXN0KTsKICAgIHJldHVybiBoaXQuYmxvYigpLnRoZW4oZnVuY3Rpb24gKGJsb2IpIHsKICAgICAgdmFyIG0gPSAvYnl0ZXM9KFxkKiktKFxkKikvLmV4ZWMoZXZlbnQucmVxdWVzdC5oZWFkZXJzLmdldCgicmFuZ2UiKSB8fCAiIik7CiAgICAgIGlmICghbSkgcmV0dXJuIG5ldyBSZXNwb25zZShibG9iLCB7c3RhdHVzOiAyMDAsCiAgICAgICAgaGVhZGVyczogeyJBY2NlcHQtUmFuZ2VzIjogImJ5dGVzIiwgIkNvbnRlbnQtVHlwZSI6IGJsb2IudHlwZX19KTsKICAgICAgdmFyIHN0YXJ0ID0gbVsxXSA/ICttWzFdIDogTWF0aC5tYXgoMCwgYmxvYi5zaXplIC0gKCttWzJdIHx8IDApKTsKICAgICAgdmFyIGVuZCA9IG1bMV0gJiYgbVsyXSA/IE1hdGgubWluKCttWzJdLCBibG9iLnNpemUgLSAxKSA6IGJsb2Iuc2l6ZSAtIDE7CiAgICAgIGlmIChzdGFydCA+IGVuZCkgcmV0dXJuIG5ldyBSZXNwb25zZShudWxsLCB7c3RhdHVzOiA0MTYsCiAgICAgICAgaGVhZGVyczogeyJDb250ZW50LVJhbmdlIjogImJ5dGVzICovIiArIGJsb2Iuc2l6ZX19KTsKICAgICAgcmV0dXJuIG5ldyBSZXNwb25zZShibG9iLnNsaWNlKHN0YXJ0LCBlbmQgKyAxKSwge3N0YXR1czogMjA2LCBoZWFkZXJzOiB7CiAgICAgICAgIkNvbnRlbnQtUmFuZ2UiOiAiYnl0ZXMgIiArIHN0YXJ0ICsgIi0iICsgZW5kICsgIi8iICsgYmxvYi5zaXplLAogICAgICAgICJBY2NlcHQtUmFuZ2VzIjogImJ5dGVzIiwgIkNvbnRlbnQtVHlwZSI6IGJsb2IudHlwZSB8fCAiYXVkaW8vbXA0IiwKICAgICAgICAiQ29udGVudC1MZW5ndGgiOiBTdHJpbmcoZW5kIC0gc3RhcnQgKyAxKX19KTsKICAgIH0pOwogIH0pOwp9CgpzZWxmLmFkZEV2ZW50TGlzdGVuZXIoImZldGNoIiwgZnVuY3Rpb24gKGV2ZW50KSB7CiAgdmFyIHJlcSA9IGV2ZW50LnJlcXVlc3Q7CiAgaWYgKHJlcS5tZXRob2QgIT09ICJHRVQiKSByZXR1cm47IC8qIEFQSSBwcm94eSBQT1NUcyBwYXNzIHRocm91Z2ggKi8KICB2YXIgdXJsID0gbmV3IFVSTChyZXEudXJsKTsKCiAgLyogQXVkaW86IHNlcnZlIGNhY2hlZCBkb3dubG9hZHMgd2l0aCBSYW5nZSBzbGljaW5nOyB1bmNhY2hlZCBzdHJlYW1zCiAgICAgcGFzcyB0aHJvdWdoIHRvIG5ldHdvcmsgKG5ldmVyIGNhY2hlIHBhcnRpYWwvc3RyZWFtZWQgYm9kaWVzKS4gKi8KICBpZiAocmVxLmhlYWRlcnMuaGFzKCJyYW5nZSIpKSB7IGV2ZW50LnJlc3BvbmRXaXRoKHJhbmdlUmVzcG9uc2UoZXZlbnQpKTsgcmV0dXJuOyB9CiAgaWYgKC9cLig/Om00YXxtcDN8bXA0fGFhY3xvZ2d8b3B1cykkL2kudGVzdCh1cmwucGF0aG5hbWUpKSByZXR1cm47CgogIC8qIE5hdmlnYXRpb25zOiBuZXR3b3JrLWZpcnN0LCBvZmZsaW5lIGZhbGxiYWNrIHRvIHRoZSBjYWNoZWQgc2hlbGwuICovCiAgaWYgKHJlcS5tb2RlID09PSAibmF2aWdhdGUiKSB7CiAgICBldmVudC5yZXNwb25kV2l0aCgKICAgICAgZmV0Y2gocmVxKS50aGVuKGZ1bmN0aW9uIChyZXMpIHsKICAgICAgICB2YXIgY29weSA9IHJlcy5jbG9uZSgpOwogICAgICAgIGNhY2hlcy5vcGVuKFNIRUxMX0NBQ0hFKS50aGVuKGZ1bmN0aW9uIChjYWNoZSkgeyBjYWNoZS5wdXQoIi4uLyIsIGNvcHkpOyB9KTsKICAgICAgICByZXR1cm4gcmVzOwogICAgICB9KS5jYXRjaChmdW5jdGlvbiAoKSB7CiAgICAgICAgcmV0dXJuIGNhY2hlcy5tYXRjaChuZXcgVVJMKCIuLi8iLCBzZWxmLmxvY2F0aW9uLmhyZWYpLmhyZWYpCiAgICAgICAgICAudGhlbihmdW5jdGlvbiAoaGl0KSB7IHJldHVybiBoaXQgfHwgY2FjaGVzLm1hdGNoKG5ldyBVUkwoIi4uL2luZGV4Lmh0bWwiLCBzZWxmLmxvY2F0aW9uLmhyZWYpLmhyZWYpOyB9KTsKICAgICAgfSkKICAgICk7CiAgICByZXR1cm47CiAgfQoKICAvKiBBcnR3b3JrOiBzdGFsZS13aGlsZS1yZXZhbGlkYXRlIChTdmFyYSBtYWluOiBOZXR3b3JrRmlyc3QgaW1hZ2VzKS4gKi8KICBpZiAocmVxLmRlc3RpbmF0aW9uID09PSAiaW1hZ2UiIHx8IC9cLig/OnBuZ3xqcGU/Z3x3ZWJwfHN2Z3xpY28pJC9pLnRlc3QodXJsLnBhdGhuYW1lKSkgewogICAgZXZlbnQucmVzcG9uZFdpdGgoc3RhbGVXaGlsZVJldmFsaWRhdGUoZXZlbnQsIElNQUdFX0NBQ0hFKSk7CiAgICByZXR1cm47CiAgfQoKICAvKiBBUEkgR0VUcyAoSmlvU2Fhdm4gcHJveHksIExSQ0xJQik6IHN0YWxlLXdoaWxlLXJldmFsaWRhdGUuICovCiAgaWYgKHVybC5vcmlnaW4gIT09IHNlbGYubG9jYXRpb24ub3JpZ2luKSB7CiAgICBldmVudC5yZXNwb25kV2l0aChzdGFsZVdoaWxlUmV2YWxpZGF0ZShldmVudCwgQVBJX0NBQ0hFKSk7CiAgICByZXR1cm47CiAgfQoKICAvKiBTYW1lLW9yaWdpbiBzaGVsbCBhc3NldHM6IHN0YWxlLXdoaWxlLXJldmFsaWRhdGUuICovCiAgZXZlbnQucmVzcG9uZFdpdGgoc3RhbGVXaGlsZVJldmFsaWRhdGUoZXZlbnQsIFNIRUxMX0NBQ0hFKSk7Cn0pOwoKLyogUHVzaDogZXZlcnkgcHVzaCBtdXN0IHNob3cgYSB2aXNpYmxlIG5vdGlmaWNhdGlvbiAoaU9TIHJldm9rZXMgc2lsZW50CiAgIHN1YnNjcmlwdGlvbnMpLiBObyBwdXNoIHNlcnZlci9WQVBJRCBrZXkgZXhpc3RzIGluIHRoaXMgcHJldmlldyB5ZXQ7CiAgIHRoZXNlIGhhbmRsZXJzIGFyZSB0aGUgY2xpZW50IGhhbGYgZm9yIHdoZW4gb25lIGRvZXMuICovCnNlbGYuYWRkRXZlbnRMaXN0ZW5lcigicHVzaCIsIGZ1bmN0aW9uIChldmVudCkgewogIHZhciBkYXRhID0ge307CiAgdHJ5IHsgZGF0YSA9IGV2ZW50LmRhdGEgPyBldmVudC5kYXRhLmpzb24oKSA6IHt9OyB9IGNhdGNoIChlKSB7CiAgICBkYXRhID0ge2JvZHk6IGV2ZW50LmRhdGEgPyBldmVudC5kYXRhLnRleHQoKSA6ICIifTsKICB9CiAgZXZlbnQud2FpdFVudGlsKHNlbGYucmVnaXN0cmF0aW9uLnNob3dOb3RpZmljYXRpb24oCiAgICBkYXRhLnRpdGxlIHx8ICJTdmFyYSBUZXN0IiwgewogICAgICBib2R5OiBkYXRhLmJvZHkgfHwgIiIsCiAgICAgIGljb246ICJpY29ucy8xOTIucG5nIiwKICAgICAgYmFkZ2U6ICJpY29ucy8xOTIucG5nIiwKICAgICAgdGFnOiBkYXRhLnRhZyB8fCAic3ZhcmEiLAogICAgICBkYXRhOiB7dXJsOiBkYXRhLnVybCB8fCAiLi4vIn0KICAgIH0pKTsKfSk7CnNlbGYuYWRkRXZlbnRMaXN0ZW5lcigibm90aWZpY2F0aW9uY2xpY2siLCBmdW5jdGlvbiAoZXZlbnQpIHsKICBldmVudC5ub3RpZmljYXRpb24uY2xvc2UoKTsKICB2YXIgdGFyZ2V0ID0gbmV3IFVSTCgoZXZlbnQubm90aWZpY2F0aW9uLmRhdGEgfHwge30pLnVybCB8fCAiLi4vIiwKICAgIHNlbGYubG9jYXRpb24uaHJlZikuaHJlZjsKICBldmVudC53YWl0VW50aWwoY2xpZW50cy5tYXRjaEFsbCh7dHlwZTogIndpbmRvdyIsIGluY2x1ZGVVbmNvbnRyb2xsZWQ6IHRydWV9KQogICAgLnRoZW4oZnVuY3Rpb24gKGxpc3QpIHsKICAgICAgZm9yICh2YXIgaSA9IDA7IGkgPCBsaXN0Lmxlbmd0aDsgaSsrKQogICAgICAgIGlmICgiZm9jdXMiIGluIGxpc3RbaV0pIHJldHVybiBsaXN0W2ldLmZvY3VzKCk7CiAgICAgIHJldHVybiBjbGllbnRzLm9wZW5XaW5kb3codGFyZ2V0KTsKICAgIH0pKTsKfSk7Cg== fallback is
+  /* Root sw.js first (GitHub deployment); data:application/javascript;base64,LyogU3ZhcmEgVGVzdCBzZXJ2aWNlIHdvcmtlciDigJQgYWRhcHRlZCBmcm9tIFN2YXJhIG1haW4ncyBXb3JrYm94IHNldHVwCiAgICh2aXRlLXBsdWdpbi1wd2EgZ2VuZXJhdGVTVywgcmVnaXN0ZXJUeXBlICJwcm9tcHQiLCBza2lwV2FpdGluZzpmYWxzZSwKICAgY2xpZW50c0NsYWltOmZhbHNlLCBjbGVhbnVwT3V0ZGF0ZWRDYWNoZXMsIE5ldHdvcmtGaXJzdCBpbWFnZXMpLgogICBJbiB0aGUgc3RhdGljIHByZXZpZXcgdGhpcyBmaWxlIGxpdmVzIHVuZGVyIGFzc2V0cy8sIHNvIGl0cyBzY29wZSBpcwogICBhc3NldHMvIGFuZCBpdCBjYW5ub3QgY29udHJvbCB0aGUgcGFnZTsgdGhlIEdpdEh1YiBTdmVsdGUgcG9ydCBtdXN0CiAgIHNoaXAgaXQgKG9yIFdvcmtib3gncyBnZW5lcmF0ZWQgc3cuanMpIGF0IHRoZSBhcHAgcm9vdC4gKi8KInVzZSBzdHJpY3QiOwp2YXIgVkVSU0lPTiA9ICJzdmFyYS10ZXN0LXY2IjsKdmFyIFNIRUxMX0NBQ0hFID0gVkVSU0lPTiArICItc2hlbGwiOwp2YXIgSU1BR0VfQ0FDSEUgPSBWRVJTSU9OICsgIi1pbWFnZXMiOwp2YXIgQVBJX0NBQ0hFID0gVkVSU0lPTiArICItYXBpIjsKdmFyIFNIRUxMID0gWyIuLi8iLCAiLi4vaW5kZXguaHRtbCIsICJtYW5pZmVzdC53ZWJtYW5pZmVzdCIsICJpY29ucy9zdmFyYS5zdmciLCAiaWNvbnMvMTgwLnBuZyIsICJpY29ucy8xOTIucG5nIiwgImljb25zLzUxMi5wbmciXTsKCnNlbGYuYWRkRXZlbnRMaXN0ZW5lcigiaW5zdGFsbCIsIGZ1bmN0aW9uIChldmVudCkgewogIC8qIE5vIHNraXBXYWl0aW5nOiBhbiB1cGRhdGUgd2FpdHMgdW50aWwgdGhlIHVzZXIgYWNjZXB0cyBpdCBpbiB0aGUKICAgICBwYWdlLCBzbyBwbGF5YmFjayBpcyBuZXZlciBpbnRlcnJ1cHRlZCBieSBhIHJlbG9hZC4gKi8KICBldmVudC53YWl0VW50aWwoCiAgICBjYWNoZXMub3BlbihTSEVMTF9DQUNIRSkudGhlbihmdW5jdGlvbiAoY2FjaGUpIHsKICAgICAgcmV0dXJuIFByb21pc2UuYWxsKFNIRUxMLm1hcChmdW5jdGlvbiAodXJsKSB7CiAgICAgICAgcmV0dXJuIGNhY2hlLmFkZChuZXcgVVJMKHVybCwgc2VsZi5sb2NhdGlvbi5ocmVmKS5ocmVmKS5jYXRjaChmdW5jdGlvbiAoKSB7fSk7CiAgICAgIH0pKTsKICAgIH0pCiAgKTsKfSk7CgpzZWxmLmFkZEV2ZW50TGlzdGVuZXIoImFjdGl2YXRlIiwgZnVuY3Rpb24gKGV2ZW50KSB7CiAgZXZlbnQud2FpdFVudGlsKAogICAgY2FjaGVzLmtleXMoKS50aGVuKGZ1bmN0aW9uIChrZXlzKSB7CiAgICAgIHJldHVybiBQcm9taXNlLmFsbChrZXlzCiAgICAgICAgLmZpbHRlcihmdW5jdGlvbiAoa2V5KSB7IHJldHVybiBrZXkuaW5kZXhPZihWRVJTSU9OKSAhPT0gMDsgfSkKICAgICAgICAubWFwKGZ1bmN0aW9uIChrZXkpIHsgcmV0dXJuIGNhY2hlcy5kZWxldGUoa2V5KTsgfSkpOwogICAgfSkKICApOwp9KTsKCnNlbGYuYWRkRXZlbnRMaXN0ZW5lcigibWVzc2FnZSIsIGZ1bmN0aW9uIChldmVudCkgewogIGlmIChldmVudC5kYXRhICYmIGV2ZW50LmRhdGEudHlwZSA9PT0gIlNLSVBfV0FJVElORyIpIHNlbGYuc2tpcFdhaXRpbmcoKTsKfSk7CgpmdW5jdGlvbiBzdGFsZVdoaWxlUmV2YWxpZGF0ZShldmVudCwgY2FjaGVOYW1lKSB7CiAgcmV0dXJuIGNhY2hlcy5vcGVuKGNhY2hlTmFtZSkudGhlbihmdW5jdGlvbiAoY2FjaGUpIHsKICAgIHJldHVybiBjYWNoZS5tYXRjaChldmVudC5yZXF1ZXN0KS50aGVuKGZ1bmN0aW9uIChoaXQpIHsKICAgICAgdmFyIG5ldHdvcmsgPSBmZXRjaChldmVudC5yZXF1ZXN0KS50aGVuKGZ1bmN0aW9uIChyZXMpIHsKICAgICAgICBpZiAocmVzICYmIChyZXMub2sgfHwgcmVzLnR5cGUgPT09ICJvcGFxdWUiKSkgY2FjaGUucHV0KGV2ZW50LnJlcXVlc3QsIHJlcy5jbG9uZSgpKTsKICAgICAgICByZXR1cm4gcmVzOwogICAgICB9KS5jYXRjaChmdW5jdGlvbiAoKSB7IHJldHVybiBoaXQ7IH0pOwogICAgICByZXR1cm4gaGl0IHx8IG5ldHdvcms7CiAgICB9KTsKICB9KTsKfQoKLyogUmFuZ2UgcmVxdWVzdHMgYWdhaW5zdCBhIGNhY2hlZCBmdWxsIHJlc3BvbnNlOiBDYWNoZSBBUEkgY2Fubm90IHN0b3JlCiAgIDIwNnMgYW5kIGNhY2hlLm1hdGNoIGRvZXMgbm90IHNsaWNlLCBidXQgU2FmYXJpIHJlcXVpcmVzIFJhbmdlIGZvcgogICBhdWRpbyBzZWVrIOKAlCBzbGljZSB0aGUgY2FjaGVkIGJsb2IgYW5kIGFuc3dlciAyMDYgb3Vyc2VsdmVzLiAqLwpmdW5jdGlvbiByYW5nZVJlc3BvbnNlKGV2ZW50KSB7CiAgcmV0dXJuIGNhY2hlcy5tYXRjaChldmVudC5yZXF1ZXN0LCB7aWdub3JlU2VhcmNoOiB0cnVlfSkudGhlbihmdW5jdGlvbiAoaGl0KSB7CiAgICBpZiAoIWhpdCkgcmV0dXJuIGZldGNoKGV2ZW50LnJlcXVlc3QpOwogICAgcmV0dXJuIGhpdC5ibG9iKCkudGhlbihmdW5jdGlvbiAoYmxvYikgewogICAgICB2YXIgbSA9IC9ieXRlcz0oXGQqKS0oXGQqKS8uZXhlYyhldmVudC5yZXF1ZXN0LmhlYWRlcnMuZ2V0KCJyYW5nZSIpIHx8ICIiKTsKICAgICAgaWYgKCFtKSByZXR1cm4gbmV3IFJlc3BvbnNlKGJsb2IsIHtzdGF0dXM6IDIwMCwKICAgICAgICBoZWFkZXJzOiB7IkFjY2VwdC1SYW5nZXMiOiAiYnl0ZXMiLCAiQ29udGVudC1UeXBlIjogYmxvYi50eXBlfX0pOwogICAgICB2YXIgc3RhcnQgPSBtWzFdID8gK21bMV0gOiBNYXRoLm1heCgwLCBibG9iLnNpemUgLSAoK21bMl0gfHwgMCkpOwogICAgICB2YXIgZW5kID0gbVsxXSAmJiBtWzJdID8gTWF0aC5taW4oK21bMl0sIGJsb2Iuc2l6ZSAtIDEpIDogYmxvYi5zaXplIC0gMTsKICAgICAgaWYgKHN0YXJ0ID4gZW5kKSByZXR1cm4gbmV3IFJlc3BvbnNlKG51bGwsIHtzdGF0dXM6IDQxNiwKICAgICAgICBoZWFkZXJzOiB7IkNvbnRlbnQtUmFuZ2UiOiAiYnl0ZXMgKi8iICsgYmxvYi5zaXplfX0pOwogICAgICByZXR1cm4gbmV3IFJlc3BvbnNlKGJsb2Iuc2xpY2Uoc3RhcnQsIGVuZCArIDEpLCB7c3RhdHVzOiAyMDYsIGhlYWRlcnM6IHsKICAgICAgICAiQ29udGVudC1SYW5nZSI6ICJieXRlcyAiICsgc3RhcnQgKyAiLSIgKyBlbmQgKyAiLyIgKyBibG9iLnNpemUsCiAgICAgICAgIkFjY2VwdC1SYW5nZXMiOiAiYnl0ZXMiLCAiQ29udGVudC1UeXBlIjogYmxvYi50eXBlIHx8ICJhdWRpby9tcDQiLAogICAgICAgICJDb250ZW50LUxlbmd0aCI6IFN0cmluZyhlbmQgLSBzdGFydCArIDEpfX0pOwogICAgfSk7CiAgfSk7Cn0KCnNlbGYuYWRkRXZlbnRMaXN0ZW5lcigiZmV0Y2giLCBmdW5jdGlvbiAoZXZlbnQpIHsKICB2YXIgcmVxID0gZXZlbnQucmVxdWVzdDsKICBpZiAocmVxLm1ldGhvZCAhPT0gIkdFVCIpIHJldHVybjsgLyogQVBJIHByb3h5IFBPU1RzIHBhc3MgdGhyb3VnaCAqLwogIHZhciB1cmwgPSBuZXcgVVJMKHJlcS51cmwpOwoKICAvKiBBdWRpbzogc2VydmUgY2FjaGVkIGRvd25sb2FkcyB3aXRoIFJhbmdlIHNsaWNpbmc7IHVuY2FjaGVkIHN0cmVhbXMKICAgICBwYXNzIHRocm91Z2ggdG8gbmV0d29yayAobmV2ZXIgY2FjaGUgcGFydGlhbC9zdHJlYW1lZCBib2RpZXMpLiAqLwogIGlmIChyZXEuaGVhZGVycy5oYXMoInJhbmdlIikpIHsgZXZlbnQucmVzcG9uZFdpdGgocmFuZ2VSZXNwb25zZShldmVudCkpOyByZXR1cm47IH0KICBpZiAoL1wuKD86bTRhfG1wM3xtcDR8YWFjfG9nZ3xvcHVzKSQvaS50ZXN0KHVybC5wYXRobmFtZSkpIHJldHVybjsKCiAgLyogTmF2aWdhdGlvbnM6IG5ldHdvcmstZmlyc3QsIG9mZmxpbmUgZmFsbGJhY2sgdG8gdGhlIGNhY2hlZCBzaGVsbC4gKi8KICBpZiAocmVxLm1vZGUgPT09ICJuYXZpZ2F0ZSIpIHsKICAgIGV2ZW50LnJlc3BvbmRXaXRoKAogICAgICBmZXRjaChyZXEpLnRoZW4oZnVuY3Rpb24gKHJlcykgewogICAgICAgIHZhciBjb3B5ID0gcmVzLmNsb25lKCk7CiAgICAgICAgY2FjaGVzLm9wZW4oU0hFTExfQ0FDSEUpLnRoZW4oZnVuY3Rpb24gKGNhY2hlKSB7IGNhY2hlLnB1dCgiLi4vIiwgY29weSk7IH0pOwogICAgICAgIHJldHVybiByZXM7CiAgICAgIH0pLmNhdGNoKGZ1bmN0aW9uICgpIHsKICAgICAgICByZXR1cm4gY2FjaGVzLm1hdGNoKG5ldyBVUkwoIi4uLyIsIHNlbGYubG9jYXRpb24uaHJlZikuaHJlZikKICAgICAgICAgIC50aGVuKGZ1bmN0aW9uIChoaXQpIHsgcmV0dXJuIGhpdCB8fCBjYWNoZXMubWF0Y2gobmV3IFVSTCgiLi4vaW5kZXguaHRtbCIsIHNlbGYubG9jYXRpb24uaHJlZikuaHJlZik7IH0pOwogICAgICB9KQogICAgKTsKICAgIHJldHVybjsKICB9CgogIC8qIEFydHdvcms6IHN0YWxlLXdoaWxlLXJldmFsaWRhdGUgKFN2YXJhIG1haW46IE5ldHdvcmtGaXJzdCBpbWFnZXMpLiAqLwogIGlmIChyZXEuZGVzdGluYXRpb24gPT09ICJpbWFnZSIgfHwgL1wuKD86cG5nfGpwZT9nfHdlYnB8c3ZnfGljbykkL2kudGVzdCh1cmwucGF0aG5hbWUpKSB7CiAgICBldmVudC5yZXNwb25kV2l0aChzdGFsZVdoaWxlUmV2YWxpZGF0ZShldmVudCwgSU1BR0VfQ0FDSEUpKTsKICAgIHJldHVybjsKICB9CgogIC8qIEFQSSBHRVRzIChKaW9TYWF2biBwcm94eSwgTFJDTElCKTogc3RhbGUtd2hpbGUtcmV2YWxpZGF0ZS4gKi8KICBpZiAodXJsLm9yaWdpbiAhPT0gc2VsZi5sb2NhdGlvbi5vcmlnaW4pIHsKICAgIGV2ZW50LnJlc3BvbmRXaXRoKHN0YWxlV2hpbGVSZXZhbGlkYXRlKGV2ZW50LCBBUElfQ0FDSEUpKTsKICAgIHJldHVybjsKICB9CgogIC8qIFNhbWUtb3JpZ2luIHNoZWxsIGFzc2V0czogc3RhbGUtd2hpbGUtcmV2YWxpZGF0ZS4gKi8KICBldmVudC5yZXNwb25kV2l0aChzdGFsZVdoaWxlUmV2YWxpZGF0ZShldmVudCwgU0hFTExfQ0FDSEUpKTsKfSk7CgovKiBQdXNoOiBldmVyeSBwdXNoIG11c3Qgc2hvdyBhIHZpc2libGUgbm90aWZpY2F0aW9uIChpT1MgcmV2b2tlcyBzaWxlbnQKICAgc3Vic2NyaXB0aW9ucykuIE5vIHB1c2ggc2VydmVyL1ZBUElEIGtleSBleGlzdHMgaW4gdGhpcyBwcmV2aWV3IHlldDsKICAgdGhlc2UgaGFuZGxlcnMgYXJlIHRoZSBjbGllbnQgaGFsZiBmb3Igd2hlbiBvbmUgZG9lcy4gKi8Kc2VsZi5hZGRFdmVudExpc3RlbmVyKCJwdXNoIiwgZnVuY3Rpb24gKGV2ZW50KSB7CiAgdmFyIGRhdGEgPSB7fTsKICB0cnkgeyBkYXRhID0gZXZlbnQuZGF0YSA/IGV2ZW50LmRhdGEuanNvbigpIDoge307IH0gY2F0Y2ggKGUpIHsKICAgIGRhdGEgPSB7Ym9keTogZXZlbnQuZGF0YSA/IGV2ZW50LmRhdGEudGV4dCgpIDogIiJ9OwogIH0KICBldmVudC53YWl0VW50aWwoc2VsZi5yZWdpc3RyYXRpb24uc2hvd05vdGlmaWNhdGlvbigKICAgIGRhdGEudGl0bGUgfHwgIlN2YXJhIFRlc3QiLCB7CiAgICAgIGJvZHk6IGRhdGEuYm9keSB8fCAiIiwKICAgICAgaWNvbjogImljb25zLzE5Mi5wbmciLAogICAgICBiYWRnZTogImljb25zLzE5Mi5wbmciLAogICAgICB0YWc6IGRhdGEudGFnIHx8ICJzdmFyYSIsCiAgICAgIGRhdGE6IHt1cmw6IGRhdGEudXJsIHx8ICIuLi8ifQogICAgfSkpOwp9KTsKc2VsZi5hZGRFdmVudExpc3RlbmVyKCJub3RpZmljYXRpb25jbGljayIsIGZ1bmN0aW9uIChldmVudCkgewogIGV2ZW50Lm5vdGlmaWNhdGlvbi5jbG9zZSgpOwogIHZhciB0YXJnZXQgPSBuZXcgVVJMKChldmVudC5ub3RpZmljYXRpb24uZGF0YSB8fCB7fSkudXJsIHx8ICIuLi8iLAogICAgc2VsZi5sb2NhdGlvbi5ocmVmKS5ocmVmOwogIGV2ZW50LndhaXRVbnRpbChjbGllbnRzLm1hdGNoQWxsKHt0eXBlOiAid2luZG93IiwgaW5jbHVkZVVuY29udHJvbGxlZDogdHJ1ZX0pCiAgICAudGhlbihmdW5jdGlvbiAobGlzdCkgewogICAgICBmb3IgKHZhciBpID0gMDsgaSA8IGxpc3QubGVuZ3RoOyBpKyspCiAgICAgICAgaWYgKCJmb2N1cyIgaW4gbGlzdFtpXSkgcmV0dXJuIGxpc3RbaV0uZm9jdXMoKTsKICAgICAgcmV0dXJuIGNsaWVudHMub3BlbldpbmRvdyh0YXJnZXQpOwogICAgfSkpOwp9KTsK fallback is
      scope-limited in this preview and cannot control the page. */
   navigator.serviceWorker.register("sw.js", {updateViaCache:"none"})
     .then(watchRegistration)
     .catch(function(){
-      return navigator.serviceWorker.register("data:application/javascript;base64,LyogU3ZhcmEgVGVzdCBzZXJ2aWNlIHdvcmtlciDigJQgYWRhcHRlZCBmcm9tIFN2YXJhIG1haW4ncyBXb3JrYm94IHNldHVwCiAgICh2aXRlLXBsdWdpbi1wd2EgZ2VuZXJhdGVTVywgcmVnaXN0ZXJUeXBlICJwcm9tcHQiLCBza2lwV2FpdGluZzpmYWxzZSwKICAgY2xpZW50c0NsYWltOmZhbHNlLCBjbGVhbnVwT3V0ZGF0ZWRDYWNoZXMsIE5ldHdvcmtGaXJzdCBpbWFnZXMpLgogICBJbiB0aGUgc3RhdGljIHByZXZpZXcgdGhpcyBmaWxlIGxpdmVzIHVuZGVyIGFzc2V0cy8sIHNvIGl0cyBzY29wZSBpcwogICBhc3NldHMvIGFuZCBpdCBjYW5ub3QgY29udHJvbCB0aGUgcGFnZTsgdGhlIEdpdEh1YiBTdmVsdGUgcG9ydCBtdXN0CiAgIHNoaXAgaXQgKG9yIFdvcmtib3gncyBnZW5lcmF0ZWQgc3cuanMpIGF0IHRoZSBhcHAgcm9vdC4gKi8KInVzZSBzdHJpY3QiOwp2YXIgVkVSU0lPTiA9ICJzdmFyYS10ZXN0LXY2IjsKdmFyIFNIRUxMX0NBQ0hFID0gVkVSU0lPTiArICItc2hlbGwiOwp2YXIgSU1BR0VfQ0FDSEUgPSBWRVJTSU9OICsgIi1pbWFnZXMiOwp2YXIgQVBJX0NBQ0hFID0gVkVSU0lPTiArICItYXBpIjsKdmFyIFNIRUxMID0gWyIuLi8iLCAiLi4vaW5kZXguaHRtbCIsICJtYW5pZmVzdC53ZWJtYW5pZmVzdCIsICJpY29ucy9zdmFyYS5zdmciLCAiaWNvbnMvMTgwLnBuZyIsICJpY29ucy8xOTIucG5nIiwgImljb25zLzUxMi5wbmciXTsKCnNlbGYuYWRkRXZlbnRMaXN0ZW5lcigiaW5zdGFsbCIsIGZ1bmN0aW9uIChldmVudCkgewogIC8qIE5vIHNraXBXYWl0aW5nOiBhbiB1cGRhdGUgd2FpdHMgdW50aWwgdGhlIHVzZXIgYWNjZXB0cyBpdCBpbiB0aGUKICAgICBwYWdlLCBzbyBwbGF5YmFjayBpcyBuZXZlciBpbnRlcnJ1cHRlZCBieSBhIHJlbG9hZC4gKi8KICBldmVudC53YWl0VW50aWwoCiAgICBjYWNoZXMub3BlbihTSEVMTF9DQUNIRSkudGhlbihmdW5jdGlvbiAoY2FjaGUpIHsKICAgICAgcmV0dXJuIFByb21pc2UuYWxsKFNIRUxMLm1hcChmdW5jdGlvbiAodXJsKSB7CiAgICAgICAgcmV0dXJuIGNhY2hlLmFkZChuZXcgVVJMKHVybCwgc2VsZi5sb2NhdGlvbi5ocmVmKS5ocmVmKS5jYXRjaChmdW5jdGlvbiAoKSB7fSk7CiAgICAgIH0pKTsKICAgIH0pCiAgKTsKfSk7CgpzZWxmLmFkZEV2ZW50TGlzdGVuZXIoImFjdGl2YXRlIiwgZnVuY3Rpb24gKGV2ZW50KSB7CiAgZXZlbnQud2FpdFVudGlsKAogICAgY2FjaGVzLmtleXMoKS50aGVuKGZ1bmN0aW9uIChrZXlzKSB7CiAgICAgIHJldHVybiBQcm9taXNlLmFsbChrZXlzCiAgICAgICAgLmZpbHRlcihmdW5jdGlvbiAoa2V5KSB7IHJldHVybiBrZXkuaW5kZXhPZihWRVJTSU9OKSAhPT0gMDsgfSkKICAgICAgICAubWFwKGZ1bmN0aW9uIChrZXkpIHsgcmV0dXJuIGNhY2hlcy5kZWxldGUoa2V5KTsgfSkpOwogICAgfSkKICApOwp9KTsKCnNlbGYuYWRkRXZlbnRMaXN0ZW5lcigibWVzc2FnZSIsIGZ1bmN0aW9uIChldmVudCkgewogIGlmIChldmVudC5kYXRhICYmIGV2ZW50LmRhdGEudHlwZSA9PT0gIlNLSVBfV0FJVElORyIpIHNlbGYuc2tpcFdhaXRpbmcoKTsKfSk7CgpmdW5jdGlvbiBzdGFsZVdoaWxlUmV2YWxpZGF0ZShldmVudCwgY2FjaGVOYW1lKSB7CiAgcmV0dXJuIGNhY2hlcy5vcGVuKGNhY2hlTmFtZSkudGhlbihmdW5jdGlvbiAoY2FjaGUpIHsKICAgIHJldHVybiBjYWNoZS5tYXRjaChldmVudC5yZXF1ZXN0KS50aGVuKGZ1bmN0aW9uIChoaXQpIHsKICAgICAgdmFyIG5ldHdvcmsgPSBmZXRjaChldmVudC5yZXF1ZXN0KS50aGVuKGZ1bmN0aW9uIChyZXMpIHsKICAgICAgICBpZiAocmVzICYmIChyZXMub2sgfHwgcmVzLnR5cGUgPT09ICJvcGFxdWUiKSkgY2FjaGUucHV0KGV2ZW50LnJlcXVlc3QsIHJlcy5jbG9uZSgpKTsKICAgICAgICByZXR1cm4gcmVzOwogICAgICB9KS5jYXRjaChmdW5jdGlvbiAoKSB7IHJldHVybiBoaXQ7IH0pOwogICAgICByZXR1cm4gaGl0IHx8IG5ldHdvcms7CiAgICB9KTsKICB9KTsKfQoKLyogUmFuZ2UgcmVxdWVzdHMgYWdhaW5zdCBhIGNhY2hlZCBmdWxsIHJlc3BvbnNlOiBDYWNoZSBBUEkgY2Fubm90IHN0b3JlCiAgIDIwNnMgYW5kIGNhY2hlLm1hdGNoIGRvZXMgbm90IHNsaWNlLCBidXQgU2FmYXJpIHJlcXVpcmVzIFJhbmdlIGZvcgogICBhdWRpbyBzZWVrIOKAlCBzbGljZSB0aGUgY2FjaGVkIGJsb2IgYW5kIGFuc3dlciAyMDYgb3Vyc2VsdmVzLiAqLwpmdW5jdGlvbiByYW5nZVJlc3BvbnNlKGV2ZW50KSB7CiAgcmV0dXJuIGNhY2hlcy5tYXRjaChldmVudC5yZXF1ZXN0LCB7aWdub3JlU2VhcmNoOiB0cnVlfSkudGhlbihmdW5jdGlvbiAoaGl0KSB7CiAgICBpZiAoIWhpdCkgcmV0dXJuIGZldGNoKGV2ZW50LnJlcXVlc3QpOwogICAgcmV0dXJuIGhpdC5ibG9iKCkudGhlbihmdW5jdGlvbiAoYmxvYikgewogICAgICB2YXIgbSA9IC9ieXRlcz0oXGQqKS0oXGQqKS8uZXhlYyhldmVudC5yZXF1ZXN0LmhlYWRlcnMuZ2V0KCJyYW5nZSIpIHx8ICIiKTsKICAgICAgaWYgKCFtKSByZXR1cm4gbmV3IFJlc3BvbnNlKGJsb2IsIHtzdGF0dXM6IDIwMCwKICAgICAgICBoZWFkZXJzOiB7IkFjY2VwdC1SYW5nZXMiOiAiYnl0ZXMiLCAiQ29udGVudC1UeXBlIjogYmxvYi50eXBlfX0pOwogICAgICB2YXIgc3RhcnQgPSBtWzFdID8gK21bMV0gOiBNYXRoLm1heCgwLCBibG9iLnNpemUgLSAoK21bMl0gfHwgMCkpOwogICAgICB2YXIgZW5kID0gbVsxXSAmJiBtWzJdID8gTWF0aC5taW4oK21bMl0sIGJsb2Iuc2l6ZSAtIDEpIDogYmxvYi5zaXplIC0gMTsKICAgICAgaWYgKHN0YXJ0ID4gZW5kKSByZXR1cm4gbmV3IFJlc3BvbnNlKG51bGwsIHtzdGF0dXM6IDQxNiwKICAgICAgICBoZWFkZXJzOiB7IkNvbnRlbnQtUmFuZ2UiOiAiYnl0ZXMgKi8iICsgYmxvYi5zaXplfX0pOwogICAgICByZXR1cm4gbmV3IFJlc3BvbnNlKGJsb2Iuc2xpY2Uoc3RhcnQsIGVuZCArIDEpLCB7c3RhdHVzOiAyMDYsIGhlYWRlcnM6IHsKICAgICAgICAiQ29udGVudC1SYW5nZSI6ICJieXRlcyAiICsgc3RhcnQgKyAiLSIgKyBlbmQgKyAiLyIgKyBibG9iLnNpemUsCiAgICAgICAgIkFjY2VwdC1SYW5nZXMiOiAiYnl0ZXMiLCAiQ29udGVudC1UeXBlIjogYmxvYi50eXBlIHx8ICJhdWRpby9tcDQiLAogICAgICAgICJDb250ZW50LUxlbmd0aCI6IFN0cmluZyhlbmQgLSBzdGFydCArIDEpfX0pOwogICAgfSk7CiAgfSk7Cn0KCnNlbGYuYWRkRXZlbnRMaXN0ZW5lcigiZmV0Y2giLCBmdW5jdGlvbiAoZXZlbnQpIHsKICB2YXIgcmVxID0gZXZlbnQucmVxdWVzdDsKICBpZiAocmVxLm1ldGhvZCAhPT0gIkdFVCIpIHJldHVybjsgLyogQVBJIHByb3h5IFBPU1RzIHBhc3MgdGhyb3VnaCAqLwogIHZhciB1cmwgPSBuZXcgVVJMKHJlcS51cmwpOwoKICAvKiBBdWRpbzogc2VydmUgY2FjaGVkIGRvd25sb2FkcyB3aXRoIFJhbmdlIHNsaWNpbmc7IHVuY2FjaGVkIHN0cmVhbXMKICAgICBwYXNzIHRocm91Z2ggdG8gbmV0d29yayAobmV2ZXIgY2FjaGUgcGFydGlhbC9zdHJlYW1lZCBib2RpZXMpLiAqLwogIGlmIChyZXEuaGVhZGVycy5oYXMoInJhbmdlIikpIHsgZXZlbnQucmVzcG9uZFdpdGgocmFuZ2VSZXNwb25zZShldmVudCkpOyByZXR1cm47IH0KICBpZiAoL1wuKD86bTRhfG1wM3xtcDR8YWFjfG9nZ3xvcHVzKSQvaS50ZXN0KHVybC5wYXRobmFtZSkpIHJldHVybjsKCiAgLyogTmF2aWdhdGlvbnM6IG5ldHdvcmstZmlyc3QsIG9mZmxpbmUgZmFsbGJhY2sgdG8gdGhlIGNhY2hlZCBzaGVsbC4gKi8KICBpZiAocmVxLm1vZGUgPT09ICJuYXZpZ2F0ZSIpIHsKICAgIGV2ZW50LnJlc3BvbmRXaXRoKAogICAgICBmZXRjaChyZXEpLnRoZW4oZnVuY3Rpb24gKHJlcykgewogICAgICAgIHZhciBjb3B5ID0gcmVzLmNsb25lKCk7CiAgICAgICAgY2FjaGVzLm9wZW4oU0hFTExfQ0FDSEUpLnRoZW4oZnVuY3Rpb24gKGNhY2hlKSB7IGNhY2hlLnB1dCgiLi4vIiwgY29weSk7IH0pOwogICAgICAgIHJldHVybiByZXM7CiAgICAgIH0pLmNhdGNoKGZ1bmN0aW9uICgpIHsKICAgICAgICByZXR1cm4gY2FjaGVzLm1hdGNoKG5ldyBVUkwoIi4uLyIsIHNlbGYubG9jYXRpb24uaHJlZikuaHJlZikKICAgICAgICAgIC50aGVuKGZ1bmN0aW9uIChoaXQpIHsgcmV0dXJuIGhpdCB8fCBjYWNoZXMubWF0Y2gobmV3IFVSTCgiLi4vaW5kZXguaHRtbCIsIHNlbGYubG9jYXRpb24uaHJlZikuaHJlZik7IH0pOwogICAgICB9KQogICAgKTsKICAgIHJldHVybjsKICB9CgogIC8qIEFydHdvcms6IHN0YWxlLXdoaWxlLXJldmFsaWRhdGUgKFN2YXJhIG1haW46IE5ldHdvcmtGaXJzdCBpbWFnZXMpLiAqLwogIGlmIChyZXEuZGVzdGluYXRpb24gPT09ICJpbWFnZSIgfHwgL1wuKD86cG5nfGpwZT9nfHdlYnB8c3ZnfGljbykkL2kudGVzdCh1cmwucGF0aG5hbWUpKSB7CiAgICBldmVudC5yZXNwb25kV2l0aChzdGFsZVdoaWxlUmV2YWxpZGF0ZShldmVudCwgSU1BR0VfQ0FDSEUpKTsKICAgIHJldHVybjsKICB9CgogIC8qIEFQSSBHRVRzIChKaW9TYWF2biBwcm94eSwgTFJDTElCKTogc3RhbGUtd2hpbGUtcmV2YWxpZGF0ZS4gKi8KICBpZiAodXJsLm9yaWdpbiAhPT0gc2VsZi5sb2NhdGlvbi5vcmlnaW4pIHsKICAgIGV2ZW50LnJlc3BvbmRXaXRoKHN0YWxlV2hpbGVSZXZhbGlkYXRlKGV2ZW50LCBBUElfQ0FDSEUpKTsKICAgIHJldHVybjsKICB9CgogIC8qIFNhbWUtb3JpZ2luIHNoZWxsIGFzc2V0czogc3RhbGUtd2hpbGUtcmV2YWxpZGF0ZS4gKi8KICBldmVudC5yZXNwb25kV2l0aChzdGFsZVdoaWxlUmV2YWxpZGF0ZShldmVudCwgU0hFTExfQ0FDSEUpKTsKfSk7CgovKiBQdXNoOiBldmVyeSBwdXNoIG11c3Qgc2hvdyBhIHZpc2libGUgbm90aWZpY2F0aW9uIChpT1MgcmV2b2tlcyBzaWxlbnQKICAgc3Vic2NyaXB0aW9ucykuIE5vIHB1c2ggc2VydmVyL1ZBUElEIGtleSBleGlzdHMgaW4gdGhpcyBwcmV2aWV3IHlldDsKICAgdGhlc2UgaGFuZGxlcnMgYXJlIHRoZSBjbGllbnQgaGFsZiBmb3Igd2hlbiBvbmUgZG9lcy4gKi8Kc2VsZi5hZGRFdmVudExpc3RlbmVyKCJwdXNoIiwgZnVuY3Rpb24gKGV2ZW50KSB7CiAgdmFyIGRhdGEgPSB7fTsKICB0cnkgeyBkYXRhID0gZXZlbnQuZGF0YSA/IGV2ZW50LmRhdGEuanNvbigpIDoge307IH0gY2F0Y2ggKGUpIHsKICAgIGRhdGEgPSB7Ym9keTogZXZlbnQuZGF0YSA/IGV2ZW50LmRhdGEudGV4dCgpIDogIiJ9OwogIH0KICBldmVudC53YWl0VW50aWwoc2VsZi5yZWdpc3RyYXRpb24uc2hvd05vdGlmaWNhdGlvbigKICAgIGRhdGEudGl0bGUgfHwgIlN2YXJhIFRlc3QiLCB7CiAgICAgIGJvZHk6IGRhdGEuYm9keSB8fCAiIiwKICAgICAgaWNvbjogImljb25zLzE5Mi5wbmciLAogICAgICBiYWRnZTogImljb25zLzE5Mi5wbmciLAogICAgICB0YWc6IGRhdGEudGFnIHx8ICJzdmFyYSIsCiAgICAgIGRhdGE6IHt1cmw6IGRhdGEudXJsIHx8ICIuLi8ifQogICAgfSkpOwp9KTsKc2VsZi5hZGRFdmVudExpc3RlbmVyKCJub3RpZmljYXRpb25jbGljayIsIGZ1bmN0aW9uIChldmVudCkgewogIGV2ZW50Lm5vdGlmaWNhdGlvbi5jbG9zZSgpOwogIHZhciB0YXJnZXQgPSBuZXcgVVJMKChldmVudC5ub3RpZmljYXRpb24uZGF0YSB8fCB7fSkudXJsIHx8ICIuLi8iLAogICAgc2VsZi5sb2NhdGlvbi5ocmVmKS5ocmVmOwogIGV2ZW50LndhaXRVbnRpbChjbGllbnRzLm1hdGNoQWxsKHt0eXBlOiAid2luZG93IiwgaW5jbHVkZVVuY29udHJvbGxlZDogdHJ1ZX0pCiAgICAudGhlbihmdW5jdGlvbiAobGlzdCkgewogICAgICBmb3IgKHZhciBpID0gMDsgaSA8IGxpc3QubGVuZ3RoOyBpKyspCiAgICAgICAgaWYgKCJmb2N1cyIgaW4gbGlzdFtpXSkgcmV0dXJuIGxpc3RbaV0uZm9jdXMoKTsKICAgICAgcmV0dXJuIGNsaWVudHMub3BlbldpbmRvdyh0YXJnZXQpOwogICAgfSkpOwp9KTsK", {updateViaCache:"none"})
+      return navigator.serviceWorker.register("data:application/javascript;base64,LyogU3ZhcmEgVGVzdCBzZXJ2aWNlIHdvcmtlciDigJQgYWRhcHRlZCBmcm9tIFN2YXJhIG1haW4ncyBXb3JrYm94IHNldHVwCiAgICh2aXRlLXBsdWdpbi1wd2EgZ2VuZXJhdGVTVywgcmVnaXN0ZXJUeXBlICJwcm9tcHQiLCBza2lwV2FpdGluZzpmYWxzZSwKICAgY2xpZW50c0NsYWltOmZhbHNlLCBjbGVhbnVwT3V0ZGF0ZWRDYWNoZXMsIE5ldHdvcmtGaXJzdCBpbWFnZXMpLgogICBJbiB0aGUgc3RhdGljIHByZXZpZXcgdGhpcyBmaWxlIGxpdmVzIHVuZGVyIGFzc2V0cy8sIHNvIGl0cyBzY29wZSBpcwogICBhc3NldHMvIGFuZCBpdCBjYW5ub3QgY29udHJvbCB0aGUgcGFnZTsgdGhlIEdpdEh1YiBTdmVsdGUgcG9ydCBtdXN0CiAgIHNoaXAgaXQgKG9yIFdvcmtib3gncyBnZW5lcmF0ZWQgc3cuanMpIGF0IHRoZSBhcHAgcm9vdC4gKi8KInVzZSBzdHJpY3QiOwp2YXIgVkVSU0lPTiA9ICJzdmFyYS10ZXN0LXYxMSI7CnZhciBTSEVMTF9DQUNIRSA9IFZFUlNJT04gKyAiLXNoZWxsIjsKdmFyIElNQUdFX0NBQ0hFID0gVkVSU0lPTiArICItaW1hZ2VzIjsKdmFyIEFQSV9DQUNIRSA9IFZFUlNJT04gKyAiLWFwaSI7CnZhciBTSEVMTCA9IFsiLi4vIiwgIi4uL2luZGV4Lmh0bWwiLCAibWFuaWZlc3Qud2VibWFuaWZlc3QiLCAiaWNvbnMvc3ZhcmEuc3ZnIiwgImljb25zLzE4MC5wbmciLCAiaWNvbnMvMTkyLnBuZyIsICJpY29ucy81MTIucG5nIl07CgpzZWxmLmFkZEV2ZW50TGlzdGVuZXIoImluc3RhbGwiLCBmdW5jdGlvbiAoZXZlbnQpIHsKICAvKiBObyBza2lwV2FpdGluZzogYW4gdXBkYXRlIHdhaXRzIHVudGlsIHRoZSB1c2VyIGFjY2VwdHMgaXQgaW4gdGhlCiAgICAgcGFnZSwgc28gcGxheWJhY2sgaXMgbmV2ZXIgaW50ZXJydXB0ZWQgYnkgYSByZWxvYWQuICovCiAgZXZlbnQud2FpdFVudGlsKAogICAgY2FjaGVzLm9wZW4oU0hFTExfQ0FDSEUpLnRoZW4oZnVuY3Rpb24gKGNhY2hlKSB7CiAgICAgIHJldHVybiBQcm9taXNlLmFsbChTSEVMTC5tYXAoZnVuY3Rpb24gKHVybCkgewogICAgICAgIHJldHVybiBjYWNoZS5hZGQobmV3IFVSTCh1cmwsIHNlbGYubG9jYXRpb24uaHJlZikuaHJlZikuY2F0Y2goZnVuY3Rpb24gKCkge30pOwogICAgICB9KSk7CiAgICB9KQogICk7Cn0pOwoKc2VsZi5hZGRFdmVudExpc3RlbmVyKCJhY3RpdmF0ZSIsIGZ1bmN0aW9uIChldmVudCkgewogIGV2ZW50LndhaXRVbnRpbCgKICAgIGNhY2hlcy5rZXlzKCkudGhlbihmdW5jdGlvbiAoa2V5cykgewogICAgICByZXR1cm4gUHJvbWlzZS5hbGwoa2V5cwogICAgICAgIC5maWx0ZXIoZnVuY3Rpb24gKGtleSkgeyByZXR1cm4ga2V5LmluZGV4T2YoVkVSU0lPTikgIT09IDA7IH0pCiAgICAgICAgLm1hcChmdW5jdGlvbiAoa2V5KSB7IHJldHVybiBjYWNoZXMuZGVsZXRlKGtleSk7IH0pKTsKICAgIH0pCiAgKTsKfSk7CgpzZWxmLmFkZEV2ZW50TGlzdGVuZXIoIm1lc3NhZ2UiLCBmdW5jdGlvbiAoZXZlbnQpIHsKICBpZiAoZXZlbnQuZGF0YSAmJiBldmVudC5kYXRhLnR5cGUgPT09ICJTS0lQX1dBSVRJTkciKSBzZWxmLnNraXBXYWl0aW5nKCk7Cn0pOwoKZnVuY3Rpb24gc3RhbGVXaGlsZVJldmFsaWRhdGUoZXZlbnQsIGNhY2hlTmFtZSkgewogIHJldHVybiBjYWNoZXMub3BlbihjYWNoZU5hbWUpLnRoZW4oZnVuY3Rpb24gKGNhY2hlKSB7CiAgICByZXR1cm4gY2FjaGUubWF0Y2goZXZlbnQucmVxdWVzdCkudGhlbihmdW5jdGlvbiAoaGl0KSB7CiAgICAgIHZhciBuZXR3b3JrID0gZmV0Y2goZXZlbnQucmVxdWVzdCkudGhlbihmdW5jdGlvbiAocmVzKSB7CiAgICAgICAgaWYgKHJlcyAmJiAocmVzLm9rIHx8IHJlcy50eXBlID09PSAib3BhcXVlIikpIGNhY2hlLnB1dChldmVudC5yZXF1ZXN0LCByZXMuY2xvbmUoKSk7CiAgICAgICAgcmV0dXJuIHJlczsKICAgICAgfSkuY2F0Y2goZnVuY3Rpb24gKCkgeyByZXR1cm4gaGl0OyB9KTsKICAgICAgcmV0dXJuIGhpdCB8fCBuZXR3b3JrOwogICAgfSk7CiAgfSk7Cn0KCi8qIFJhbmdlIHJlcXVlc3RzIGFnYWluc3QgYSBjYWNoZWQgZnVsbCByZXNwb25zZTogQ2FjaGUgQVBJIGNhbm5vdCBzdG9yZQogICAyMDZzIGFuZCBjYWNoZS5tYXRjaCBkb2VzIG5vdCBzbGljZSwgYnV0IFNhZmFyaSByZXF1aXJlcyBSYW5nZSBmb3IKICAgYXVkaW8gc2VlayDigJQgc2xpY2UgdGhlIGNhY2hlZCBibG9iIGFuZCBhbnN3ZXIgMjA2IG91cnNlbHZlcy4gKi8KZnVuY3Rpb24gcmFuZ2VSZXNwb25zZShldmVudCkgewogIHJldHVybiBjYWNoZXMubWF0Y2goZXZlbnQucmVxdWVzdCwge2lnbm9yZVNlYXJjaDogdHJ1ZX0pLnRoZW4oZnVuY3Rpb24gKGhpdCkgewogICAgaWYgKCFoaXQpIHJldHVybiBmZXRjaChldmVudC5yZXF1ZXN0KTsKICAgIHJldHVybiBoaXQuYmxvYigpLnRoZW4oZnVuY3Rpb24gKGJsb2IpIHsKICAgICAgdmFyIG0gPSAvYnl0ZXM9KFxkKiktKFxkKikvLmV4ZWMoZXZlbnQucmVxdWVzdC5oZWFkZXJzLmdldCgicmFuZ2UiKSB8fCAiIik7CiAgICAgIGlmICghbSkgcmV0dXJuIG5ldyBSZXNwb25zZShibG9iLCB7c3RhdHVzOiAyMDAsCiAgICAgICAgaGVhZGVyczogeyJBY2NlcHQtUmFuZ2VzIjogImJ5dGVzIiwgIkNvbnRlbnQtVHlwZSI6IGJsb2IudHlwZX19KTsKICAgICAgdmFyIHN0YXJ0ID0gbVsxXSA/ICttWzFdIDogTWF0aC5tYXgoMCwgYmxvYi5zaXplIC0gKCttWzJdIHx8IDApKTsKICAgICAgdmFyIGVuZCA9IG1bMV0gJiYgbVsyXSA/IE1hdGgubWluKCttWzJdLCBibG9iLnNpemUgLSAxKSA6IGJsb2Iuc2l6ZSAtIDE7CiAgICAgIGlmIChzdGFydCA+IGVuZCkgcmV0dXJuIG5ldyBSZXNwb25zZShudWxsLCB7c3RhdHVzOiA0MTYsCiAgICAgICAgaGVhZGVyczogeyJDb250ZW50LVJhbmdlIjogImJ5dGVzICovIiArIGJsb2Iuc2l6ZX19KTsKICAgICAgcmV0dXJuIG5ldyBSZXNwb25zZShibG9iLnNsaWNlKHN0YXJ0LCBlbmQgKyAxKSwge3N0YXR1czogMjA2LCBoZWFkZXJzOiB7CiAgICAgICAgIkNvbnRlbnQtUmFuZ2UiOiAiYnl0ZXMgIiArIHN0YXJ0ICsgIi0iICsgZW5kICsgIi8iICsgYmxvYi5zaXplLAogICAgICAgICJBY2NlcHQtUmFuZ2VzIjogImJ5dGVzIiwgIkNvbnRlbnQtVHlwZSI6IGJsb2IudHlwZSB8fCAiYXVkaW8vbXA0IiwKICAgICAgICAiQ29udGVudC1MZW5ndGgiOiBTdHJpbmcoZW5kIC0gc3RhcnQgKyAxKX19KTsKICAgIH0pOwogIH0pOwp9CgpzZWxmLmFkZEV2ZW50TGlzdGVuZXIoImZldGNoIiwgZnVuY3Rpb24gKGV2ZW50KSB7CiAgdmFyIHJlcSA9IGV2ZW50LnJlcXVlc3Q7CiAgaWYgKHJlcS5tZXRob2QgIT09ICJHRVQiKSByZXR1cm47IC8qIEFQSSBwcm94eSBQT1NUcyBwYXNzIHRocm91Z2ggKi8KICB2YXIgdXJsID0gbmV3IFVSTChyZXEudXJsKTsKCiAgLyogQXVkaW86IHNlcnZlIGNhY2hlZCBkb3dubG9hZHMgd2l0aCBSYW5nZSBzbGljaW5nOyB1bmNhY2hlZCBzdHJlYW1zCiAgICAgcGFzcyB0aHJvdWdoIHRvIG5ldHdvcmsgKG5ldmVyIGNhY2hlIHBhcnRpYWwvc3RyZWFtZWQgYm9kaWVzKS4gKi8KICBpZiAocmVxLmhlYWRlcnMuaGFzKCJyYW5nZSIpKSB7IGV2ZW50LnJlc3BvbmRXaXRoKHJhbmdlUmVzcG9uc2UoZXZlbnQpKTsgcmV0dXJuOyB9CiAgaWYgKC9cLig/Om00YXxtcDN8bXA0fGFhY3xvZ2d8b3B1cykkL2kudGVzdCh1cmwucGF0aG5hbWUpKSByZXR1cm47CgogIC8qIE5hdmlnYXRpb25zOiBuZXR3b3JrLWZpcnN0LCBvZmZsaW5lIGZhbGxiYWNrIHRvIHRoZSBjYWNoZWQgc2hlbGwuICovCiAgaWYgKHJlcS5tb2RlID09PSAibmF2aWdhdGUiKSB7CiAgICBldmVudC5yZXNwb25kV2l0aCgKICAgICAgZmV0Y2gocmVxKS50aGVuKGZ1bmN0aW9uIChyZXMpIHsKICAgICAgICB2YXIgY29weSA9IHJlcy5jbG9uZSgpOwogICAgICAgIGNhY2hlcy5vcGVuKFNIRUxMX0NBQ0hFKS50aGVuKGZ1bmN0aW9uIChjYWNoZSkgeyBjYWNoZS5wdXQoIi4uLyIsIGNvcHkpOyB9KTsKICAgICAgICByZXR1cm4gcmVzOwogICAgICB9KS5jYXRjaChmdW5jdGlvbiAoKSB7CiAgICAgICAgcmV0dXJuIGNhY2hlcy5tYXRjaChuZXcgVVJMKCIuLi8iLCBzZWxmLmxvY2F0aW9uLmhyZWYpLmhyZWYpCiAgICAgICAgICAudGhlbihmdW5jdGlvbiAoaGl0KSB7IHJldHVybiBoaXQgfHwgY2FjaGVzLm1hdGNoKG5ldyBVUkwoIi4uL2luZGV4Lmh0bWwiLCBzZWxmLmxvY2F0aW9uLmhyZWYpLmhyZWYpOyB9KTsKICAgICAgfSkKICAgICk7CiAgICByZXR1cm47CiAgfQoKICAvKiBBcnR3b3JrOiBzdGFsZS13aGlsZS1yZXZhbGlkYXRlIChTdmFyYSBtYWluOiBOZXR3b3JrRmlyc3QgaW1hZ2VzKS4gKi8KICBpZiAocmVxLmRlc3RpbmF0aW9uID09PSAiaW1hZ2UiIHx8IC9cLig/OnBuZ3xqcGU/Z3x3ZWJwfHN2Z3xpY28pJC9pLnRlc3QodXJsLnBhdGhuYW1lKSkgewogICAgZXZlbnQucmVzcG9uZFdpdGgoc3RhbGVXaGlsZVJldmFsaWRhdGUoZXZlbnQsIElNQUdFX0NBQ0hFKSk7CiAgICByZXR1cm47CiAgfQoKICAvKiBBUEkgR0VUcyAoSmlvU2Fhdm4gcHJveHksIExSQ0xJQik6IHN0YWxlLXdoaWxlLXJldmFsaWRhdGUuICovCiAgaWYgKHVybC5vcmlnaW4gIT09IHNlbGYubG9jYXRpb24ub3JpZ2luKSB7CiAgICBldmVudC5yZXNwb25kV2l0aChzdGFsZVdoaWxlUmV2YWxpZGF0ZShldmVudCwgQVBJX0NBQ0hFKSk7CiAgICByZXR1cm47CiAgfQoKICAvKiBTYW1lLW9yaWdpbiBzaGVsbCBhc3NldHM6IHN0YWxlLXdoaWxlLXJldmFsaWRhdGUuICovCiAgZXZlbnQucmVzcG9uZFdpdGgoc3RhbGVXaGlsZVJldmFsaWRhdGUoZXZlbnQsIFNIRUxMX0NBQ0hFKSk7Cn0pOwoKLyogUHVzaDogZXZlcnkgcHVzaCBtdXN0IHNob3cgYSB2aXNpYmxlIG5vdGlmaWNhdGlvbiAoaU9TIHJldm9rZXMgc2lsZW50CiAgIHN1YnNjcmlwdGlvbnMpLiBObyBwdXNoIHNlcnZlci9WQVBJRCBrZXkgZXhpc3RzIGluIHRoaXMgcHJldmlldyB5ZXQ7CiAgIHRoZXNlIGhhbmRsZXJzIGFyZSB0aGUgY2xpZW50IGhhbGYgZm9yIHdoZW4gb25lIGRvZXMuICovCnNlbGYuYWRkRXZlbnRMaXN0ZW5lcigicHVzaCIsIGZ1bmN0aW9uIChldmVudCkgewogIHZhciBkYXRhID0ge307CiAgdHJ5IHsgZGF0YSA9IGV2ZW50LmRhdGEgPyBldmVudC5kYXRhLmpzb24oKSA6IHt9OyB9IGNhdGNoIChlKSB7CiAgICBkYXRhID0ge2JvZHk6IGV2ZW50LmRhdGEgPyBldmVudC5kYXRhLnRleHQoKSA6ICIifTsKICB9CiAgZXZlbnQud2FpdFVudGlsKHNlbGYucmVnaXN0cmF0aW9uLnNob3dOb3RpZmljYXRpb24oCiAgICBkYXRhLnRpdGxlIHx8ICJTdmFyYSBUZXN0IiwgewogICAgICBib2R5OiBkYXRhLmJvZHkgfHwgIiIsCiAgICAgIGljb246ICJpY29ucy8xOTIucG5nIiwKICAgICAgYmFkZ2U6ICJpY29ucy8xOTIucG5nIiwKICAgICAgdGFnOiBkYXRhLnRhZyB8fCAic3ZhcmEiLAogICAgICBkYXRhOiB7dXJsOiBkYXRhLnVybCB8fCAiLi4vIn0KICAgIH0pKTsKfSk7CnNlbGYuYWRkRXZlbnRMaXN0ZW5lcigibm90aWZpY2F0aW9uY2xpY2siLCBmdW5jdGlvbiAoZXZlbnQpIHsKICBldmVudC5ub3RpZmljYXRpb24uY2xvc2UoKTsKICB2YXIgdGFyZ2V0ID0gbmV3IFVSTCgoZXZlbnQubm90aWZpY2F0aW9uLmRhdGEgfHwge30pLnVybCB8fCAiLi4vIiwKICAgIHNlbGYubG9jYXRpb24uaHJlZikuaHJlZjsKICBldmVudC53YWl0VW50aWwoY2xpZW50cy5tYXRjaEFsbCh7dHlwZTogIndpbmRvdyIsIGluY2x1ZGVVbmNvbnRyb2xsZWQ6IHRydWV9KQogICAgLnRoZW4oZnVuY3Rpb24gKGxpc3QpIHsKICAgICAgZm9yICh2YXIgaSA9IDA7IGkgPCBsaXN0Lmxlbmd0aDsgaSsrKQogICAgICAgIGlmICgiZm9jdXMiIGluIGxpc3RbaV0pIHJldHVybiBsaXN0W2ldLmZvY3VzKCk7CiAgICAgIHJldHVybiBjbGllbnRzLm9wZW5XaW5kb3codGFyZ2V0KTsKICAgIH0pKTsKfSk7Cg==", {updateViaCache:"none"})
         .then(function(reg){
           watchRegistration(reg);
           console.info("Svara Test: SW scope limited to", reg.scope,
@@ -7620,9 +8300,9 @@ measurePlayer(); setS(0);
    after Not now, or once permission is decided. */
 setTimeout(function(){ maybeShowNotifPrompt(0); }, 900);
 requestAnimationFrame(function(){ measurePlayer(); });
-window.addEventListener("resize", function(){ measurePlayer(); });
+window.addEventListener("resize", function(){ measurePlayer(); refreshMarquees(); });
 window.addEventListener("orientationchange", function(){ setTimeout(measurePlayer, 120); });
-if (document.fonts && document.fonts.ready) document.fonts.ready.then(function(){ measurePlayer(); });
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(function(){ measurePlayer(); refreshMarquees(); });
 </script>
 </body>
 </html>
